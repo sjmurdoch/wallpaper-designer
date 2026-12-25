@@ -1,0 +1,7 @@
+# Plan: realistic photos of the room
+
+- A "Render photo" button makes one path-traced picture of the current design and view. It never runs unasked: changing the design or the view goes back to the quick view.
+- Quality comes before speed. Each pixel gets 160 samples with up to 10 bounces, at up to twice the CSS resolution, followed by a denoising pass. The picture appears over the quick view once it is 10% done and gets clearer from there.
+- The same room is used, with real light sources only: a low sun, the sky through the window, the fire, the lamp, and a second window behind the camera. Surfaces gain relief, and the open side of the room is closed so that light bounces back.
+- WebGPU is required. Without it, or if the graphics hardware fails, the app says so and the quick view carries on.
+- All of the extra code and the denoiser data load on the first photo, from the site itself.

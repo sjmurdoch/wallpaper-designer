@@ -28,6 +28,6 @@ export default defineConfig({
   base: "./",
   define: { __REVISION__: JSON.stringify(revision()) },
   // Three.js is one large file, loaded only when the room is opened.
-  build: { chunkSizeWarningLimit: 900 },
+  build: { chunkSizeWarningLimit: 1500 },
   test: { include: ["tests/**/*.test.ts"] },
 });

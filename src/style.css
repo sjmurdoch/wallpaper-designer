@@ -24,6 +24,10 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: 380px minma
 #room { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; background: #2a2119; }
 #room:active { cursor: grabbing; }
 #room:focus-visible { outline-offset: -4px; }
+#photo { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; }
+#photo.shown { opacity: 1; transition: opacity 0.6s; }
+#photo-progress { flex-basis: 100%; height: 8px; margin: 0 6px 8px 0; accent-color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { #photo.shown { transition: none; } }
 #room-loading {
   position: absolute; inset: 0; margin: 0; display: grid; place-items: center;
   background: #2a2119; color: #f4ead2; font-size: 20px;
@@ -35,7 +39,7 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: 380px minma
 .views span { display: block; padding: 7px 16px; border-radius: 7px; }
 .views input:checked + span { background: var(--deep); color: #fff; }
 .views input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 2px; }
-.room-bar { right: 16px; max-width: min(460px, calc(100% - 230px)); padding: 4px 8px 4px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; }
+.room-bar { right: 16px; max-width: min(560px, calc(100% - 230px)); padding: 4px 8px 4px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; }
 .room-bar button { border: 0; padding-inline: 10px; }
 #room-note { flex-basis: 100%; margin: 0 0 6px; font-size: 14px; color: var(--soft); }
 #room-note:empty { display: none; }

@@ -13,6 +13,7 @@
     <section class="stage" aria-label="Preview">
       <canvas id="preview" role="img" aria-label="Repeating wallpaper preview"></canvas>
       <canvas id="room" tabindex="0" role="img" aria-label="The wallpaper in a sitting room of the 1870s. Use the arrow keys to look around, and plus and minus to move closer or away." hidden></canvas>
+      <canvas id="photo" aria-hidden="true"></canvas>
       <p id="room-loading" hidden>Preparing the room…</p>
       <div class="views" role="radiogroup" aria-label="View">
         <label><input type="radio" name="view" value="pattern" checked><span>Pattern</span></label>
@@ -22,8 +23,10 @@
         <label class="check"><input id="live" type="checkbox"> Live</label>
         <button id="update-room" type="button">Update room</button>
         <button id="reset-look" type="button">Reset view</button>
+        <button id="render-photo" type="button" title="Traces how light moves around the room, for one realistic picture. It takes a few minutes.">Render photo</button>
         <button id="save-room" type="button">Save picture</button>
         <p id="room-note" role="status"></p>
+        <progress id="photo-progress" max="1" aria-label="Photo progress" hidden></progress>
       </div>
       <div class="toolbar">
         <div class="group">

@@ -1,18 +1,11 @@
 import {
-  CanvasTexture, MathUtils, MeshStandardMaterial, NeutralToneMapping, PCFShadowMap,
-  PMREMGenerator, PerspectiveCamera, RepeatWrapping, SRGBColorSpace, Vector3, WebGLRenderer,
+  MathUtils, MeshStandardMaterial, NeutralToneMapping, PCFShadowMap,
+  PMREMGenerator, PerspectiveCamera, Vector3, WebGLRenderer,
   type Scene,
 } from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { tileMapping } from "./scale";
-import { PAPER_CENTRE, createRoom } from "./scene";
-
-export interface Paper {
-  tile: HTMLCanvasElement;
-  /** Real size of the tile, in metres. */
-  width: number;
-  height: number;
-}
+import { createRoom } from "./scene";
+import { hang, type Paper } from "./wallpaper";
 
 const TARGET = new Vector3(-0.45, 1.24, -1.3);
 const HOME = { turn: 27, tilt: 4, distance: 4.4 };
@@ -24,7 +17,7 @@ const limit = (value: number, [low, high]: readonly [number, number]) =>
 export class RoomView {
   private readonly renderer: WebGLRenderer;
   private readonly scene: Scene;
-  private readonly camera = new PerspectiveCamera(46, 1, 0.05, 30);
+  readonly camera = new PerspectiveCamera(46, 1, 0.05, 30);
   private readonly wallpaper = new MeshStandardMaterial({ roughness: 0.92 });
   private look = { ...HOME };
   private pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
@@ -46,18 +39,8 @@ export class RoomView {
     environment.dispose();
   }
 
-  setPaper({ tile, width, height }: Paper): void {
-    const texture = new CanvasTexture(tile);
-    texture.colorSpace = SRGBColorSpace;
-    texture.wrapS = texture.wrapT = RepeatWrapping;
-    texture.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
-    const { repeat, offset } = tileMapping(width, height, PAPER_CENTRE);
-    texture.repeat.set(...repeat);
-    texture.offset.set(...offset);
-    // The first texture changes the shader. Later ones only swap the image.
-    if (!this.wallpaper.map) this.wallpaper.needsUpdate = true;
-    this.wallpaper.map?.dispose();
-    this.wallpaper.map = texture;
+  setPaper(paper: Paper): void {
+    hang(this.wallpaper, paper, Math.min(8, this.renderer.capabilities.getMaxAnisotropy()));
   }
 
   /** Draw the room, and wait for the graphics hardware to finish. */
@@ -82,6 +65,11 @@ export class RoomView {
     // Reading one pixel is the only dependable way to wait for the drawing.
     const gl = this.renderer.getContext();
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+  }
+
+  /** Shadows are drawn once and kept, so they must be redrawn if they are lost. */
+  refreshShadows(): void {
+    this.renderer.shadowMap.needsUpdate = true;
   }
 
   /** Try a lower resolution. Returns false if it is already at the lowest. */

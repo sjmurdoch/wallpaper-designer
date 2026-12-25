@@ -1,6 +1,6 @@
 import {
   Color, DirectionalLight, Group, HemisphereLight, Mesh, MeshBasicMaterial, PlaneGeometry,
-  PointLight, Scene, type Material,
+  PointLight, RectAreaLight, Scene, SpotLight, type Material,
 } from "three";
 import { Builder, type Vec } from "./build";
 import * as furniture from "./furniture";
@@ -25,10 +25,14 @@ export const PAPER_CENTRE = {
   v: (DADO + RAIL) / 2,
 };
 
-export function createRoom(wallpaper: Material): Scene {
+/**
+ * Build the room. For a photo, only real light sources are used and the room is
+ * closed behind the camera, because the light is traced as it bounces around.
+ */
+export function createRoom(wallpaper: Material, photo = false): Scene {
   const scene = new Scene();
   scene.background = new Color("#2a2119");
-  const m = furniture.createMaterials();
+  const m = furniture.createMaterials(photo);
   const b = new Builder();
   walls(b, m, wallpaper);
   fireplace(b, m);
@@ -42,7 +46,22 @@ export function createRoom(wallpaper: Material): Scene {
     b.at([0.14, 0.7, 0.14], 25, () => furniture.books(b, m));
   });
   b.at([-1.95, 0, -1.95], 0, () => furniture.plant(b, m));
-  scene.add(b.finish());
+  if (photo) {
+    const along = 2 * (FRONT - BACK) + 2 * (BREAST.z - BACK) + (RIGHT - LEFT);
+    b.wall([RIGHT, FRONT], [LEFT, FRONT], DADO, RAIL, along, wallpaper);
+    b.wall([RIGHT, FRONT], [LEFT, FRONT], RAIL, CEILING, 0, m.plaster);
+    b.wall([RIGHT, FRONT], [LEFT, FRONT], 0, DADO, 0, m.paint);
+  }
+  const contents = b.finish();
+  scene.add(contents);
+  if (photo) {
+    for (const mesh of contents.children)
+      // The garden picture stands between the sun and the window.
+      if (mesh instanceof Mesh && mesh.material === m.garden)
+        Object.assign(mesh, { visibleToShadowRays: false });
+    daylight(scene);
+    return scene;
+  }
 
   scene.add(
     shadows([
@@ -171,8 +190,9 @@ function fireplace(b: Builder, m: furniture.Materials): void {
     ];
     b.ball(0.042, spot, i % 3 ? m.coals : m.soot, 0.8);
   }
-  for (const [x, high] of [[-0.12, 0.16], [-0.03, 0.24], [0.06, 0.19], [0.14, 0.13]])
-    b.turned([[0.03, 0], [0.036, 0.04], [0.018, high * 0.6], [0, high]], [x, 0.24, z - 0.14], m.flame, 10);
+  const flames = [[-0.17, 0.12], [-0.11, 0.2], [-0.05, 0.27], [0.01, 0.22], [0.06, 0.29], [0.12, 0.18], [0.17, 0.13]];
+  flames.forEach(([x, high], i) =>
+    b.at([x, 0.24, z - 0.15 + (i % 3) * 0.045], 0, () => furniture.flame(b, m, high, i * 1.9)));
 
   // A brass fender.
   b.rod([-0.72, 0.15, z + 0.48], [0.72, 0.15, z + 0.48], 0.012, m.brass);
@@ -247,12 +267,34 @@ function shadows(spots: [x: number, z: number, width: number, depth: number][]):
   return group;
 }
 
+const SUN = { from: [-7.4, 3.2, 1.6], to: [0, 0.95, -1.6] } as const;
+
+/** The sun as a small, distant disc, and a second window behind the camera. */
+function daylight(scene: Scene): void {
+  const sun = new SpotLight("#ffdcae", 0, 0, 0.32, 0.1, 2);
+  sun.position.set(...SUN.from);
+  sun.target.position.set(...SUN.to);
+  sun.intensity = 11 * sun.position.distanceToSquared(sun.target.position);
+  Object.assign(sun, { radius: 0.05 });
+
+  const windowLight = new RectAreaLight("#eef2f2", 10, 2.4, 1.5);
+  windowLight.position.set(0.2, 1.65, FRONT - 0.02);
+  windowLight.lookAt(0, 1.4, BACK);
+  // The visible flames are kept dim enough to hold their colour, so the fire's
+  // light on the room comes from here.
+  const glow = new RectAreaLight("#ff7a2e", 16, 0.4, 0.22);
+  glow.position.set(0, 0.36, BREAST.z + 0.045);
+  glow.lookAt(0, 0.3, FRONT);
+  Object.assign(glow, { visibleToCameraRays: false });
+  scene.add(sun, sun.target, windowLight, glow);
+}
+
 function lights(scene: Scene): void {
   scene.add(new HemisphereLight("#fff3dc", "#6b4a30", 1.15));
 
   const sun = new DirectionalLight("#ffdca6", 9);
-  sun.position.set(-7.4, 3.2, 1.6);
-  sun.target.position.set(0, 0.95, -1.6);
+  sun.position.set(...SUN.from);
+  sun.target.position.set(...SUN.to);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.bias = -0.0004;

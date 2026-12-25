@@ -123,3 +123,49 @@ def test_room_controls_fit(slow, app, width):
     assert views["x"] + views["width"] <= bar["x"]
     assert bar["x"] + bar["width"] <= width
     assert bar["y"] + bar["height"] <= tools["y"]
+
+
+def test_photo_without_webgpu_explains_itself(fast, app):
+    app.evaluate("Object.defineProperty(navigator, 'gpu', { value: undefined })")
+    open_room(app)
+    button = app.locator("#render-photo")
+    button.click()
+    expect(app.locator("#room-note")).to_contain_text("needs WebGPU", timeout=30_000)
+    expect(button).to_have_text("Render photo")
+    # The quick view carries on as before.
+    before = shown(app)
+    choose(app, "p6m")
+    app.wait_for_timeout(1000)
+    assert difference(before[200:], shown(app)[200:]) > 2
+
+
+def test_photo_renders_once_when_asked(webgpu_app):
+    """Software rendering is too slow to finish a photo, but it can start one."""
+    app = webgpu_app
+    # One frame of tracing in software can hold up the browser for several seconds.
+    slowly = 40_000
+    assert app.evaluate("navigator.gpu.requestAdapter().then(Boolean)")
+    open_room(app)
+    button = app.locator("#render-photo")
+    note = app.locator("#room-note")
+    button.click()
+    expect(button).to_have_text("Stop rendering", timeout=slowly)
+    expect(note).to_contain_text("Tracing the light", timeout=90_000)
+    # A change goes back to the quick view, and does not start another photo.
+    choose(app, "p4")
+    expect(button).to_have_text("Render photo", timeout=slowly)
+    app.wait_for_timeout(2000)
+    expect(button).to_have_text("Render photo")
+    expect(note).to_have_text("", timeout=slowly)
+    button.click()
+    expect(button).to_have_text("Stop rendering", timeout=slowly)
+    button.click()
+    expect(button).to_have_text("Render photo", timeout=slowly)
+    expect(note).to_have_text("", timeout=slowly)
+
+
+def test_photo_code_is_only_loaded_when_asked_for(fast, app):
+    requests = []
+    app.on("request", lambda r: requests.append(r.url))
+    open_room(app)
+    assert not [u for u in requests if "photo" in u or u.endswith(".tza")]

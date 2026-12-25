@@ -7,6 +7,7 @@ Upload an image and turn it into a seamless repeating wallpaper. Everything runs
 - Fill each cell with part of the image, or stamp the whole image over a background.
 - Zoom, rotate, move, stretch, slant and flip, with hue, saturation, brightness and contrast.
 - See the design at real scale in a 3D sitting room of the 1870s, the time of William Morris. The room follows every change if the device is fast enough. If not, it redraws when you press "Update room". The "Live" checkbox overrides the choice.
+- Render a realistic picture of the room with "Render photo". It traces how light bounces between surfaces, which takes from under a minute to a few minutes. It needs a browser with WebGPU, and runs only when you press the button.
 - Export one seamless tile, or a finished wallpaper at common screen sizes. Wallpapers use the size shown in the preview, where one copy is that many pixels wide.
 
 ## Deploy
@@ -34,4 +35,4 @@ uv run --project e2e playwright install chromium
 npm run build && npm run e2e
 ```
 
-The tilings are defined in `src/tilings.ts`, and drawing is in `src/render.ts`. The room is in `src/room`, uses Three.js, and is downloaded only when first opened. Its furniture and textures are all generated in code. The designs are described in `docs/PLAN.md` and `docs/PLAN-crop-and-room.md`.
+The tilings are defined in `src/tilings.ts`, and drawing is in `src/render.ts`. The room is in `src/room`, uses Three.js, and is downloaded only when first opened. Its furniture and textures are all generated in code. Photos use [three-gpu-pathtracer](https://github.com/gkjohnson/three-gpu-pathtracer) and Intel's Open Image Denoise, through [oidn-webgpu](https://github.com/pissang/oidn-webgpu). Their code, and 1.8 MB of denoiser data, are downloaded only when the first photo is rendered. The automated tests start photos but do not finish them, because software rendering is too slow. The designs are described in the plans in `docs`.

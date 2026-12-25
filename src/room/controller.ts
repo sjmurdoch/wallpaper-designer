@@ -1,8 +1,12 @@
 import type { Pace } from "./pace";
-import type { Paper, RoomView } from "./view";
+import type { PhotoProgress, PhotoView } from "./photo";
+import type { RoomView } from "./view";
+import type { Paper } from "./wallpaper";
 
 interface Options {
   canvas: HTMLCanvasElement;
+  /** Lies over the room, and shows the photo once there is something to see. */
+  photoCanvas: HTMLCanvasElement;
   pace: Pace;
   /** Draws the current design as wallpaper, or null while there is no image. */
   paper: () => Paper | null;
@@ -12,6 +16,9 @@ interface Options {
 
 const BENCHMARK_FRAMES = 4;
 
+/** The share of a photo after which it looks better than the quick view. */
+const PRESENTABLE = 0.1;
+
 /** Connects the room to the design, live or on demand as the pace allows. */
 export class RoomController {
   state: "closed" | "loading" | "ready" | "failed" = "closed";
@@ -19,6 +26,15 @@ export class RoomController {
   stale = false;
   /** True after live updates were turned off for being slow. */
   slowed = false;
+  /** How the photo is getting on, or null when none has been asked for. */
+  photo: PhotoProgress | "unavailable" | "lost" | null = null;
+  /** Whether the photo covers the quick view. */
+  photoShown = false;
+  /** Counts photos, so that work for an abandoned one can be recognised. */
+  private photoRun = 0;
+  /** Whether the design has changed since the last photo was started. */
+  private photoPaper = true;
+  private photoView: Promise<PhotoView> | null = null;
   private view: RoomView | null = null;
   private frame = 0;
   private repaper = false;
@@ -53,9 +69,12 @@ export class RoomController {
 
   /** The design changed: follow it if live, otherwise mark the room out of date. */
   designChanged(): void {
+    this.photoPaper = true;
     if (this.state !== "ready") return;
+    // Say so at once: the next drawing may be slow to arrive.
+    if (this.photo) this.stopPhoto();
     if (this.options.pace.live) this.schedule(true);
-    else if (!this.stale) {
+    else {
       this.stale = true;
       this.options.onChange();
     }
@@ -71,6 +90,50 @@ export class RoomController {
     if (this.state === "ready") this.schedule(false);
   }
 
+  /** Whether a photo is being rendered now. */
+  get photoBusy(): boolean {
+    return typeof this.photo === "object" && this.photo !== null && this.photo.stage !== "done";
+  }
+
+  /** Render one photo of the current design and view. It is never repeated unasked. */
+  async takePhoto(): Promise<void> {
+    if (this.state !== "ready" || !this.view) return;
+    if (this.stale) this.update();
+    this.dropPhoto();
+    const run = this.photoRun;
+    this.photo = { stage: "preparing", share: 0 };
+    this.options.onChange();
+    try {
+      this.photoView ??= import("./photo").then(({ PhotoView }) =>
+        PhotoView.create(
+          this.options.photoCanvas,
+          (progress) => this.photoProgress(progress),
+          () => this.abandonPhoto("lost"),
+        ));
+      const photo = await this.photoView;
+      // It may have been stopped while the code was loading.
+      if (run !== this.photoRun) return;
+      const paper = this.photoPaper ? this.options.paper() : null;
+      this.photoPaper = false;
+      await photo.take(paper, this.view.camera);
+    } catch (error) {
+      console.warn("The photo could not be rendered", error);
+      // Losing the hardware is reported separately, and also breaks whatever was waiting on it.
+      if (run === this.photoRun) this.abandonPhoto("unavailable");
+    }
+  }
+
+  /** Stop rendering, or put away a finished photo, and go back to the quick view. */
+  stopPhoto(): void {
+    this.dropPhoto();
+    this.options.onChange();
+  }
+
+  /** Stop work while the room is out of sight. */
+  close(): void {
+    this.dropPhoto();
+  }
+
   resetLook(): void {
     this.view?.resetLook();
     this.redraw();
@@ -78,8 +141,38 @@ export class RoomController {
 
   /** Draw and copy at once, because the browser clears the drawing afterwards. */
   save(done: (blob: Blob | null) => void): void {
+    if (this.photoShown) {
+      void this.photoView?.then((photo) => {
+        photo.present();
+        this.options.photoCanvas.toBlob(done, "image/png");
+      });
+      return;
+    }
     this.update();
     this.options.canvas.toBlob(done, "image/png");
+  }
+
+  private dropPhoto(): void {
+    this.photoRun++;
+    this.photo = null;
+    this.photoShown = false;
+    void this.photoView?.then((photo) => photo.stop(), () => {});
+  }
+
+  /** Give up, so that the next request starts afresh. */
+  private abandonPhoto(reason: "unavailable" | "lost"): void {
+    this.dropPhoto();
+    this.photoView = null;
+    this.photoPaper = true;
+    this.photo = reason;
+    this.options.onChange();
+  }
+
+  private photoProgress(progress: PhotoProgress): void {
+    if (!this.photoBusy) return;
+    this.photo = progress;
+    if (progress.stage !== "preparing" && progress.share >= PRESENTABLE) this.photoShown = true;
+    this.options.onChange();
   }
 
   private benchmark(view: RoomView): void {
@@ -129,11 +222,17 @@ export class RoomController {
       if (this.options.pace.record(performance.now() - start)) this.slowed = true;
     }
     this.repaper = false;
+    // Any photo shows the room as it was before.
+    this.dropPhoto();
     this.options.onChange();
   }
 
   private bindLook(): void {
     const { canvas, pace } = this.options;
+    canvas.addEventListener("webglcontextrestored", () => {
+      this.view?.refreshShadows();
+      this.redraw();
+    });
     let last: [number, number] | null = null;
     const moved = () => {
       if (pace.live) this.redraw();

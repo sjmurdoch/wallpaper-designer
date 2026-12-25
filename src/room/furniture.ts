@@ -1,8 +1,12 @@
-import { DoubleSide, MeshStandardMaterial, PlaneGeometry, Matrix4, type Material } from "three";
+import {
+  DoubleSide, LatheGeometry, Matrix4, MeshStandardMaterial, PlaneGeometry, SplineCurve, Vector2,
+  type Material,
+} from "three";
 import type { Builder } from "./build";
 import * as textures from "./textures";
 
-export function createMaterials() {
+/** Set `photo` for true light levels and surface relief, which path tracing needs. */
+export function createMaterials(photo = false) {
   const standard = (options: ConstructorParameters<typeof MeshStandardMaterial>[0]) =>
     new MeshStandardMaterial({ roughness: 0.7, ...options });
   const glowing = (color: string, strength: number, options = {}) => {
@@ -12,7 +16,8 @@ export function createMaterials() {
     material.userData.glows = true;
     return material;
   };
-  return {
+  const lit = (preview: number, real: number) => (photo ? real : preview);
+  const materials = {
     paint: standard({ color: "#48645a", roughness: 0.5 }),
     plaster: standard({ color: "#e6dcc6", roughness: 0.95 }),
     oak: standard({ map: textures.wood("#76502e", "#2e1a0a", "#b98b57", 1), roughness: 0.55 }),
@@ -34,11 +39,23 @@ export function createMaterials() {
     lead: standard({ color: "#3c3d3d", roughness: 0.6, metalness: 0.4 }),
     leaf: standard({ color: "#33552f", roughness: 0.5, side: DoubleSide }),
     picture: standard({ map: textures.landscape(), roughness: 0.6 }),
-    coals: glowing("#ff3c08", 1),
-    flame: glowing("#ff9426", 1.15),
-    shade: glowing("#ffd9a0", 1.1),
-    garden: glowing("#ffffff", 1.25, { emissiveMap: textures.garden() }),
+    coals: glowing("#ff2c04", lit(1, 0.32)),
+    flame: glowing("#ff8a1c", lit(1.15, 0.42)),
+    shade: glowing("#ffd9a0", lit(1.1, 2.2)),
+    garden: glowing("#ffffff", lit(1.25, 6), { emissiveMap: textures.garden() }),
   } satisfies Record<string, Material>;
+  if (photo) {
+    const relief: [MeshStandardMaterial, number][] = [
+      [materials.floor, 0.5], [materials.oak, 0.25], [materials.darkOak, 0.25], [materials.rug, 3],
+      [materials.rush, 3], [materials.velvet, 2], [materials.curtain, 2],
+    ];
+    for (const [material, depth] of relief) {
+      material.bumpMap = material.map;
+      material.bumpScale = depth;
+    }
+    materials.floor.roughness = 0.36;
+  }
+  return materials;
 }
 
 export type Materials = ReturnType<typeof createMaterials>;
@@ -156,6 +173,22 @@ export function mantelClock(b: Builder, m: Materials): void {
   b.rod([0, 0.16, 0.05], [0, 0.16, 0.059], 0.068, m.cream);
   b.rod([0, 0.16, 0.062], [0.026, 0.195, 0.062], 0.003, m.ebonised);
   b.rod([0, 0.16, 0.062], [-0.012, 0.214, 0.062], 0.0025, m.ebonised);
+}
+
+/** A tongue of flame: full near the base, drawn out to a wandering tip. */
+export function flame(b: Builder, m: Materials, height: number, seed: number): void {
+  const profile = [[0.004, 0], [0.7, 0.08], [1, 0.2], [0.86, 0.36], [0.55, 0.56], [0.27, 0.76], [0.09, 0.92], [0, 1]];
+  const shape = new LatheGeometry(
+    new SplineCurve(profile.map(([r, y]) => new Vector2(r * height * 0.2, y * height))).getPoints(20), 16,
+  );
+  const { position } = shape.attributes;
+  for (let i = 0; i < position.count; i++) {
+    const t = position.getY(i) / height;
+    position.setX(i, position.getX(i) + Math.sin(t * 5 + seed) * 0.13 * height * t);
+    position.setZ(i, position.getZ(i) * 0.6 + Math.cos(t * 4 + seed * 2) * 0.05 * height * t);
+  }
+  shape.computeVertexNormals();
+  b.add(shape, m.flame);
 }
 
 /** An aspidistra in a blue pot on an oak stand. */

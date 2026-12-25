@@ -9,7 +9,7 @@ import {
 import { RoomController } from "./room/controller";
 import { Pace } from "./room/pace";
 import { METRES_PER_PIXEL, textureUnit, toCentimetres } from "./room/scale";
-import type { Paper } from "./room/view";
+import type { Paper } from "./room/wallpaper";
 import sampleUrl from "./sample.svg?url";
 import {
   DEFAULTS, History, LIMITS, clamp, randomize, sanitize, type Design, type NumericKey,
@@ -524,6 +524,7 @@ function bindCanvases(): void {
 const pace = new Pace();
 const room = new RoomController({
   canvas: $<HTMLCanvasElement>("room"),
+  photoCanvas: $<HTMLCanvasElement>("photo"),
   pace,
   paper: roomPaper,
   onChange: syncRoom,
@@ -566,13 +567,31 @@ function syncRoom(): void {
   $<HTMLInputElement>("live").checked = pace.live;
   $("update-room").hidden = pace.live;
   $<HTMLButtonElement>("update-room").disabled = !room.stale;
-  $("room-note").textContent = pace.live
-    ? ""
-    : room.stale
-      ? "The design has changed since this was drawn."
-      : room.slowed
-        ? "Live updates were slow, so they are now off."
-        : "";
+  $("photo").classList.toggle("shown", ready && room.photoShown);
+  $("render-photo").textContent = room.photoBusy ? "Stop rendering" : "Render photo";
+  const { photo } = room;
+  const tracing = photo !== null && typeof photo === "object" && photo.stage === "tracing";
+  $("photo-progress").hidden = !tracing;
+  if (tracing) $<HTMLProgressElement>("photo-progress").value = photo.share;
+  const note = roomNote();
+  // Only touch the note when it changes, so that screen readers hear it once.
+  if ($("room-note").textContent !== note) $("room-note").textContent = note;
+}
+
+function roomNote(): string {
+  if (!pace.live && room.stale) return "The design has changed since this was drawn.";
+  if (room.photo === "unavailable")
+    return "Rendering a photo needs WebGPU, which this browser or device does not offer.";
+  if (room.photo === "lost")
+    return "The graphics hardware stopped responding, so the photo was abandoned. You can try again.";
+  if (room.photo)
+    return {
+      preparing: "Preparing the photo…",
+      tracing: "Tracing the light. The picture gets clearer as it goes.",
+      cleaning: "Cleaning up the last of the grain…",
+      done: "Photo finished. It stays until you change the design or the view.",
+    }[room.photo.stage];
+  return !pace.live && room.slowed ? "Live updates were slow, so they are now off." : "";
 }
 
 function bindRoom(): void {
@@ -584,17 +603,23 @@ function bindRoom(): void {
       if (viewing === "room") {
         roomKey = paperKey();
         void room.open();
-      }
+      } else room.close();
     });
   $("live").addEventListener("change", () => {
     pace.choose($<HTMLInputElement>("live").checked);
     if (pace.live) room.update();
     syncRoom();
   });
+  $("render-photo").addEventListener("click", () => {
+    if (room.photoBusy) room.stopPhoto();
+    else void room.takePhoto();
+  });
   $("update-room").addEventListener("click", () => room.update());
   $("reset-look").addEventListener("click", () => room.resetLook());
-  $("save-room").addEventListener("click", () =>
-    room.save((blob) => saveBlob(blob, "room")));
+  $("save-room").addEventListener("click", () => {
+    const suffix = room.photoShown ? "room-photo" : "room";
+    room.save((blob) => saveBlob(blob, suffix));
+  });
 }
 
 // ---------------------------------------------------------------- Images in

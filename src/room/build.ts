@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, BufferGeometry, CylinderGeometry, Euler, Float32BufferAttribute, Group,
+  BufferGeometry, CylinderGeometry, Euler, Float32BufferAttribute, Group,
   LatheGeometry, Matrix4, Mesh, Quaternion, SphereGeometry, Vector2, Vector3, type Material,
 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
@@ -39,7 +39,7 @@ export class Builder {
   }
 
   box(size: Vec, base: Vec, material: Material, rotation: Vec = [0, 0, 0]): void {
-    this.add(grained(new BoxGeometry(...size), size), material, place(size[1], base, rotation));
+    this.add(grained(bevelled(size), size), material, place(size[1], base, rotation));
   }
 
   cushion(size: Vec, base: Vec, material: Material, rotation: Vec = [0, 0, 0]): void {
@@ -119,10 +119,16 @@ function place(height: number, base: Vec, rotation: Vec): Matrix4 {
     .multiply(new Matrix4().makeTranslation(0, height / 2, 0));
 }
 
+/** Real edges are never perfectly sharp, and catch the light. */
+function bevelled(size: Vec): BufferGeometry {
+  const radius = Math.min(0.004, Math.min(...size) * 0.3);
+  return new RoundedBoxGeometry(...size, 2, radius);
+}
+
 let offset = 0;
 
 /** Texture coordinates in metres, with the grain along the longest side. */
-function grained(geometry: BoxGeometry, size: Vec): BoxGeometry {
+function grained(geometry: BufferGeometry, size: Vec): BufferGeometry {
   const long = size.indexOf(Math.max(...size));
   const { position, normal, uv } = geometry.attributes;
   offset = (offset + 0.37) % 1;
