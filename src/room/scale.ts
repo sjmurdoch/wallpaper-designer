@@ -25,3 +25,18 @@ export function tileMapping(
     offset: [0.5 - centre.u / width, 0.5 - centre.v / height],
   };
 }
+
+/**
+ * Exposure for a photo, from the share of light the paper reflects. Pale paper
+ * lights up the whole room, so it needs less, as a photographer would find.
+ */
+export const exposureFor = (reflected: number): number => 2.8 / (1 + reflected);
+
+/** The share of light that an area of RGBA pixels reflects, from 0 to 1. */
+export function reflectance(pixels: ArrayLike<number>): number {
+  const linear = (value: number) => (value / 255) ** 2.2;
+  let total = 0;
+  for (let i = 0; i < pixels.length; i += 4)
+    total += 0.2126 * linear(pixels[i]) + 0.7152 * linear(pixels[i + 1]) + 0.0722 * linear(pixels[i + 2]);
+  return total / (pixels.length / 4);
+}

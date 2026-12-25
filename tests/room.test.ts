@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { LIVE_BUDGET, Pace, median } from "../src/room/pace";
-import { textureUnit, tileMapping, toCentimetres } from "../src/room/scale";
+import { exposureFor, reflectance, textureUnit, tileMapping, toCentimetres } from "../src/room/scale";
 
 const slow = LIVE_BUDGET * 2;
 const quick = LIVE_BUDGET / 2;
@@ -55,5 +55,20 @@ describe("wallpaper scale", () => {
     const { repeat, offset } = tileMapping(0.5, 0.8, { u: 7.3, v: 1.6 });
     expect(7.3 * repeat[0] + offset[0]).toBeCloseTo(0.5);
     expect(1.6 * repeat[1] + offset[1]).toBeCloseTo(0.5);
+  });
+});
+
+describe("exposure", () => {
+  it("measures how much light a paper reflects", () => {
+    expect(reflectance([255, 255, 255, 255])).toBeCloseTo(1);
+    expect(reflectance([0, 0, 0, 255])).toBe(0);
+    expect(reflectance([255, 255, 255, 255, 0, 0, 0, 255])).toBeCloseTo(0.5);
+    // Green looks far brighter than blue.
+    expect(reflectance([0, 255, 0, 255])).toBeGreaterThan(5 * reflectance([0, 0, 255, 255]));
+  });
+
+  it("is lower for paler paper", () => {
+    expect(exposureFor(0.8)).toBeLessThan(exposureFor(0.3));
+    expect(exposureFor(0.3)).toBeLessThan(exposureFor(0.02));
   });
 });

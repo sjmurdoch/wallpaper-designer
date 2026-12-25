@@ -41,7 +41,7 @@ export function createMaterials(photo = false) {
     picture: standard({ map: textures.landscape(), roughness: 0.6 }),
     coals: glowing("#ff2c04", lit(1, 0.32)),
     flame: glowing("#ff8a1c", lit(1.15, 0.42)),
-    shade: glowing("#ffd9a0", lit(1.1, 2.2)),
+    shade: glowing("#ffd9a0", lit(1.1, 1.5)),
     garden: glowing("#ffffff", lit(1.25, 6), { emissiveMap: textures.garden() }),
   } satisfies Record<string, Material>;
   if (photo) {

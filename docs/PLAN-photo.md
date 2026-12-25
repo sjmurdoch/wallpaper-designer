@@ -6,3 +6,5 @@
 - WebGPU is required. Without it, or if the graphics hardware fails, the app says so and the quick view carries on.
 - All of the extra code and the denoiser data load on the first photo, from the site itself.
 - An oak writing table in the style of the period stands in the alcove, with a lamp, books and writing things. It appears in both the quick view and the photo.
+- The exposure is set from the average lightness of the wallpaper, because pale paper brightens the whole room and would otherwise wash out.
+- A finished or unfinished photo is kept until the view or the design really changes. A click or a change of window size does not discard it.

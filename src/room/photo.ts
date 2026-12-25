@@ -5,7 +5,8 @@ import { initUNetFromURL } from "oidn-webgpu";
 import weightsUrl from "oidn-weights/rt_hdr_alb_nrm.tza?url";
 import { OIDNDenoiser, WebGPUPathTracer } from "three-gpu-pathtracer/webgpu";
 import { createRoom } from "./scene";
-import { hang, type Paper } from "./wallpaper";
+import { exposureFor } from "./scale";
+import { hang, lightness, type Paper } from "./wallpaper";
 
 export type PhotoStage = "preparing" | "tracing" | "cleaning" | "done";
 
@@ -21,7 +22,6 @@ export interface PhotoProgress {
  */
 const SAMPLES = 160;
 const BOUNCES = 10;
-const EXPOSURE = 3.2;
 
 /** Path traces the room, following light as it bounces between the surfaces. */
 export class PhotoView {
@@ -39,7 +39,6 @@ export class PhotoView {
     private readonly onProgress: (progress: PhotoProgress) => void,
   ) {
     renderer.toneMapping = NeutralToneMapping;
-    renderer.toneMappingExposure = EXPOSURE;
     this.tracer = new WebGPUPathTracer(renderer);
     this.tracer.maxSamples = SAMPLES;
     this.tracer.maxBounces = BOUNCES;
@@ -88,7 +87,10 @@ export class PhotoView {
   /** Start a new picture of the given paper, from the given camera. */
   async take(paper: Paper | null, camera: PerspectiveCamera): Promise<void> {
     this.stop();
-    if (paper) hang(this.wallpaper, paper, 1);
+    if (paper) {
+      hang(this.wallpaper, paper, 1);
+      this.renderer.toneMappingExposure = exposureFor(lightness(paper.tile));
+    }
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(this.canvas.clientWidth, this.canvas.clientHeight, false);
     this.finished = false;

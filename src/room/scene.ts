@@ -280,7 +280,7 @@ function daylight(scene: Scene): void {
   const sun = new SpotLight("#ffdcae", 0, 0, 0.32, 0.1, 2);
   sun.position.set(...SUN.from);
   sun.target.position.set(...SUN.to);
-  sun.intensity = 11 * sun.position.distanceToSquared(sun.target.position);
+  sun.intensity = 6.5 * sun.position.distanceToSquared(sun.target.position);
   Object.assign(sun, { radius: 0.05 });
 
   const windowLight = new RectAreaLight("#eef2f2", 10, 2.4, 1.5);

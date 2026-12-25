@@ -1,7 +1,7 @@
 import {
   CanvasTexture, RepeatWrapping, SRGBColorSpace, type MeshStandardMaterial,
 } from "three";
-import { tileMapping } from "./scale";
+import { reflectance, tileMapping } from "./scale";
 import { PAPER_CENTRE } from "./scene";
 
 export interface Paper {
@@ -9,6 +9,18 @@ export interface Paper {
   /** Real size of the tile, in metres. */
   width: number;
   height: number;
+}
+
+/** How much light a design reflects on average, from 0 to 1. */
+export function lightness(tile: HTMLCanvasElement): number {
+  const size = 64;
+  const small = document.createElement("canvas");
+  small.width = small.height = size;
+  const ctx = small.getContext("2d");
+  if (!ctx) return 0.5;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(tile, 0, 0, size, size);
+  return reflectance(ctx.getImageData(0, 0, size, size).data);
 }
 
 /** Hang a new design, freeing the texture of the old one. */
