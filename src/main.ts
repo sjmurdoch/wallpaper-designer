@@ -593,7 +593,7 @@ function roomNote(): string {
   if (room.photo)
     return {
       preparing: "Preparing the photo…",
-      tracing: "Tracing the light. The picture gets clearer as it goes.",
+      tracing: "Tracing the light. The picture gets clearer as it goes. It pauses while this tab is hidden.",
       cleaning: "Cleaning up the last of the grain…",
       done: "Photo finished. It stays until you change the design or the view.",
     }[room.photo.stage];

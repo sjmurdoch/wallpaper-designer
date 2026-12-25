@@ -20,6 +20,9 @@ const BENCHMARK_FRAMES = 4;
 /** The share of a photo after which it looks better than the quick view. */
 const PRESENTABLE = 0.1;
 
+const sameLook = (a: Look, b: Look): boolean =>
+  a.turn === b.turn && a.tilt === b.tilt && a.distance === b.distance;
+
 /** Connects the room to the design, live or on demand as the pace allows. */
 export class RoomController {
   state: "closed" | "loading" | "ready" | "failed" = "closed";
@@ -33,6 +36,8 @@ export class RoomController {
   photoShown = false;
   /** Counts photos, so that work for an abandoned one can be recognised. */
   private photoRun = 0;
+  /** The view that the photo shows. */
+  private photoLook: Look = { ...HOME };
   /** Whether the design has changed since the last photo was started. */
   private photoPaper = true;
   private photoView: Promise<PhotoView> | null = null;
@@ -113,8 +118,11 @@ export class RoomController {
   /** Render one photo of the current design and view. It is never repeated unasked. */
   async takePhoto(): Promise<void> {
     if (this.state !== "ready" || !this.view) return;
+    // Puts the camera where the photo is to be taken from.
     if (this.stale) this.update();
+    else this.draw();
     this.dropPhoto();
+    this.photoLook = this.look;
     const run = this.photoRun;
     this.photo = { stage: "preparing", share: 0 };
     this.options.onChange();
@@ -243,8 +251,8 @@ export class RoomController {
       if (this.options.pace.record(performance.now() - start)) this.slowed = true;
     }
     this.repaper = false;
-    // Any photo shows the room as it was before.
-    this.dropPhoto();
+    // Redrawing alone, as after a click or a change of window size, leaves the photo be.
+    if (this.photo && !sameLook(this.look, this.photoLook)) this.dropPhoto();
     this.options.onChange();
   }
 
