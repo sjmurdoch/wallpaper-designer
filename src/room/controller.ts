@@ -108,7 +108,7 @@ export class RoomController {
         PhotoView.create(
           this.options.photoCanvas,
           (progress) => this.photoProgress(progress),
-          () => this.abandonPhoto("lost"),
+          () => this.photoLost(),
         ));
       const photo = await this.photoView;
       // It may have been stopped while the code was loading.
@@ -159,8 +159,14 @@ export class RoomController {
     void this.photoView?.then((photo) => photo.stop(), () => {});
   }
 
+  /** The graphics hardware failed, which only matters to the person if a photo was in progress. */
+  private photoLost(): void {
+    const wanted = this.photoBusy || this.photoShown;
+    this.abandonPhoto(wanted ? "lost" : null);
+  }
+
   /** Give up, so that the next request starts afresh. */
-  private abandonPhoto(reason: "unavailable" | "lost"): void {
+  private abandonPhoto(reason: "unavailable" | "lost" | null): void {
     this.dropPhoto();
     this.photoView = null;
     this.photoPaper = true;

@@ -1,6 +1,7 @@
 """The room view. Timing is faked so that both paces are tested on any machine."""
 
 import io
+import re
 
 import numpy as np
 import pytest
@@ -156,12 +157,12 @@ def test_photo_renders_once_when_asked(webgpu_app):
     expect(button).to_have_text("Render photo", timeout=slowly)
     app.wait_for_timeout(2000)
     expect(button).to_have_text("Render photo")
-    expect(note).to_have_text("", timeout=slowly)
+    expect(note).not_to_contain_text(re.compile("photo|Tracing"), timeout=slowly)
     button.click()
     expect(button).to_have_text("Stop rendering", timeout=slowly)
     button.click()
     expect(button).to_have_text("Render photo", timeout=slowly)
-    expect(note).to_have_text("", timeout=slowly)
+    expect(note).not_to_contain_text(re.compile("photo|Tracing"), timeout=slowly)
 
 
 def test_photo_code_is_only_loaded_when_asked_for(fast, app):

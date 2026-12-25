@@ -44,6 +44,9 @@ export class PhotoView {
     this.tracer.maxSamples = SAMPLES;
     this.tracer.maxBounces = BOUNCES;
     this.tracer.targetFrameTime = 40;
+    // Begin with little work in each frame. It soon grows to fill the time above, but
+    // starting high can stall slow graphics hardware until the browser gives up on it.
+    this.tracer.frameBudget = 10_000;
     const denoiser = new OIDNDenoiser({
       initUNetFromURL, auxWeightsUrl: new URL(weightsUrl, document.baseURI).href,
     });
