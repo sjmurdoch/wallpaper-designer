@@ -13,11 +13,13 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "@fontsource-variable/hanken-grotesk": "^6.0.0"
+    "@fontsource-variable/hanken-grotesk": "^6.0.0",
+    "three": "^0.188.0"
   }
 }

@@ -1,0 +1,211 @@
+import { DoubleSide, MeshStandardMaterial, PlaneGeometry, Matrix4, type Material } from "three";
+import type { Builder } from "./build";
+import * as textures from "./textures";
+
+export function createMaterials() {
+  const standard = (options: ConstructorParameters<typeof MeshStandardMaterial>[0]) =>
+    new MeshStandardMaterial({ roughness: 0.7, ...options });
+  const glowing = (color: string, strength: number, options = {}) => {
+    const material = standard({
+      color: "#000", emissive: color, emissiveIntensity: strength, ...options,
+    });
+    material.userData.glows = true;
+    return material;
+  };
+  return {
+    paint: standard({ color: "#48645a", roughness: 0.5 }),
+    plaster: standard({ color: "#e6dcc6", roughness: 0.95 }),
+    oak: standard({ map: textures.wood("#76502e", "#2e1a0a", "#b98b57", 1), roughness: 0.55 }),
+    darkOak: standard({ map: textures.wood("#452b18", "#170c04", "#7a5432", 2), roughness: 0.5 }),
+    ebonised: standard({ color: "#17120f", roughness: 0.35 }),
+    floor: standard({ map: textures.floorboards(), roughness: 0.5 }),
+    rug: standard({ map: textures.rug(), roughness: 1 }),
+    tiles: standard({ map: textures.tiles(), roughness: 0.2 }),
+    rush: standard({ map: textures.rush(), roughness: 0.9 }),
+    velvet: standard({ map: textures.cloth("#7c3323", "#d08a5c", 4), roughness: 0.95 }),
+    curtain: standard({
+      map: textures.cloth("#8d5a2b", "#e0b878", 6), roughness: 0.95, side: DoubleSide,
+    }),
+    iron: standard({ color: "#1b1a1a", roughness: 0.55, metalness: 0.5 }),
+    soot: standard({ color: "#0c0a09", roughness: 1 }),
+    brass: standard({ color: "#c08f3f", roughness: 0.28, metalness: 0.95 }),
+    china: standard({ color: "#35588a", roughness: 0.15 }),
+    cream: standard({ color: "#ece2c8", roughness: 0.4 }),
+    lead: standard({ color: "#3c3d3d", roughness: 0.6, metalness: 0.4 }),
+    leaf: standard({ color: "#33552f", roughness: 0.5, side: DoubleSide }),
+    picture: standard({ map: textures.landscape(), roughness: 0.6 }),
+    coals: glowing("#ff3c08", 1),
+    flame: glowing("#ff9426", 1.15),
+    shade: glowing("#ffd9a0", 1.1),
+    garden: glowing("#ffffff", 1.25, { emissiveMap: textures.garden() }),
+  } satisfies Record<string, Material>;
+}
+
+export type Materials = ReturnType<typeof createMaterials>;
+
+/** The Sussex chair: ebonised beech with a rush seat, sold by Morris & Co. */
+export function sussexChair(b: Builder, m: Materials): void {
+  const [w, d] = [0.22, 0.2];
+  b.box([0.43, 0.035, 0.4], [0, 0.43, 0], m.rush);
+  b.add(new PlaneGeometry(0.43, 0.4).rotateX(-Math.PI / 2).translate(0, 0.4655, 0), m.rush);
+  for (const x of [-w, w]) {
+    b.rod([x, 0, d], [x, 0.68, d], 0.014, m.ebonised);
+    b.rod([x, 0, -d], [x, 0.45, -d], 0.014, m.ebonised);
+    b.rod([x, 0.45, -d], [x * 1.04, 0.9, -d - 0.09], 0.014, m.ebonised);
+    b.rod([x, 0.68, d + 0.015], [x, 0.68, -d - 0.045], 0.014, m.ebonised);
+    b.ball(0.018, [x, 0.685, d + 0.01], m.ebonised);
+    for (const y of [0.14, 0.27]) b.rod([x, y, d], [x, y, -d], 0.009, m.ebonised);
+    for (const z of [-0.07, 0.07]) b.rod([x, 0.45, z], [x, 0.68, z], 0.007, m.ebonised);
+  }
+  for (const y of [0.18, 0.31]) b.rod([-w, y, d], [w, y, d], 0.009, m.ebonised);
+  const lean = (y: number) => -d - (0.09 * (y - 0.45)) / 0.45;
+  for (const y of [0.58, 0.71, 0.77, 0.87]) b.rod([-w, y, lean(y)], [w, y, lean(y)], 0.01, m.ebonised);
+  for (let i = -3; i <= 3; i++) {
+    const x = i * 0.055;
+    b.rod([x, 0.77, lean(0.77)], [x, 0.87, lean(0.87)], 0.006, m.ebonised);
+    b.rod([x, 0.58, lean(0.58)], [x, 0.71, lean(0.71)], 0.006, m.ebonised);
+  }
+}
+
+/** The adjustable-back armchair known as the Morris chair. */
+export function morrisChair(b: Builder, m: Materials): void {
+  for (const x of [-0.34, 0.34]) {
+    for (const z of [-0.34, 0.34]) {
+      b.box([0.055, 0.6, 0.055], [x, 0, z], m.darkOak);
+      b.ball(0.03, [x, 0.03, z], m.darkOak);
+    }
+    b.box([0.1, 0.035, 0.92], [x, 0.6, -0.03], m.darkOak);
+    b.box([0.035, 0.05, 0.66], [x, 0.16, 0], m.darkOak);
+    b.box([0.035, 0.07, 0.66], [x, 0.29, 0], m.darkOak);
+    for (let i = -4; i <= 4; i++) {
+      const z = i * 0.065;
+      b.rod([x, 0.36, z], [x, 0.6, z], 0.01, m.darkOak);
+      b.ball(0.017, [x, 0.48, z], m.darkOak);
+    }
+  }
+  for (const z of [-0.34, 0.34]) b.box([0.66, 0.08, 0.035], [0, 0.26, z], m.darkOak);
+  b.cushion([0.6, 0.17, 0.7], [0, 0.31, 0.03], m.velvet);
+  const lean: [number, number, number] = [-0.32, 0, 0];
+  b.cushion([0.58, 0.72, 0.16], [0, 0.42, -0.26], m.velvet, lean);
+  for (const x of [-0.27, 0.27]) b.box([0.045, 0.82, 0.03], [x, 0.38, -0.36], m.darkOak, lean);
+  for (const x of [-0.27, 0.27]) b.ball(0.03, [x, 1.18, -0.625], m.darkOak);
+}
+
+export function table(b: Builder, m: Materials): void {
+  b.turned([[0, 0.67], [0.36, 0.67], [0.38, 0.685], [0.38, 0.7], [0, 0.7]], [0, 0, 0], m.oak, 48);
+  b.turned(
+    [[0.05, 0.13], [0.06, 0.2], [0.028, 0.27], [0.05, 0.4], [0.028, 0.52], [0.045, 0.62], [0.12, 0.67]],
+    [0, 0, 0], m.oak,
+  );
+  for (let i = 0; i < 3; i++)
+    b.at([0, 0, 0], i * 120 + 30, () => {
+      b.box([0.05, 0.05, 0.34], [0, 0.09, 0.17], m.oak, [0.3, 0, 0]);
+      b.ball(0.032, [0, 0.032, 0.33], m.oak);
+    });
+}
+
+export function oilLamp(b: Builder, m: Materials): void {
+  b.turned(
+    [[0.085, 0], [0.085, 0.015], [0.04, 0.04], [0.02, 0.08], [0.028, 0.12], [0.075, 0.16],
+      [0.08, 0.2], [0.05, 0.24], [0.03, 0.25], [0.034, 0.28], [0, 0.28]],
+    [0, 0, 0], m.brass,
+  );
+  b.turned(
+    [[0.05, 0.28], [0.1, 0.31], [0.115, 0.36], [0.1, 0.41], [0.055, 0.445], [0.05, 0.46]],
+    [0, 0, 0], m.shade,
+  );
+  b.turned([[0.022, 0.44], [0.02, 0.56]], [0, 0, 0], m.shade);
+}
+
+export function books(b: Builder, m: Materials): void {
+  const stack: [number, Material, number][] = [[0.035, m.paint, 8], [0.03, m.velvet, -6], [0.025, m.china, 14]];
+  let y = 0;
+  for (const [thick, cover, turn] of stack) {
+    b.at([0, y, 0], turn, () => {
+      b.box([0.15, thick, 0.21], [0, 0, 0], cover);
+      b.box([0.142, thick - 0.008, 0.212], [0.006, 0.004, 0], m.cream);
+    });
+    y += thick;
+  }
+}
+
+export function vase(b: Builder, m: Materials, scale: number): void {
+  const at = (points: [number, number][]) =>
+    points.map(([r, y]): [number, number] => [r * scale, y * scale]);
+  b.turned(at([[0, 0], [0.05, 0], [0.06, 0.02], [0.1, 0.12], [0.095, 0.18]]), [0, 0, 0], m.china);
+  b.turned(at([[0.095, 0.18], [0.085, 0.21]]), [0, 0, 0], m.cream);
+  b.turned(at([[0.085, 0.21], [0.045, 0.25], [0.04, 0.29], [0.06, 0.32], [0.05, 0.32], [0.03, 0.28]]),
+    [0, 0, 0], m.china);
+}
+
+export function candlestick(b: Builder, m: Materials): void {
+  b.turned(
+    [[0.055, 0], [0.055, 0.01], [0.02, 0.03], [0.012, 0.06], [0.022, 0.09], [0.012, 0.13],
+      [0.014, 0.2], [0.03, 0.215], [0, 0.215]],
+    [0, 0, 0], m.brass,
+  );
+  b.rod([0, 0.21, 0], [0, 0.37, 0], 0.011, m.cream);
+}
+
+export function mantelClock(b: Builder, m: Materials): void {
+  b.box([0.26, 0.03, 0.13], [0, 0, 0], m.ebonised);
+  b.box([0.2, 0.24, 0.1], [0, 0.03, 0], m.ebonised);
+  b.box([0.25, 0.025, 0.13], [0, 0.27, 0], m.ebonised);
+  b.box([0.14, 0.05, 0.09], [0, 0.295, 0], m.ebonised);
+  b.rod([0, 0.16, 0.045], [0, 0.16, 0.056], 0.078, m.brass);
+  b.rod([0, 0.16, 0.05], [0, 0.16, 0.059], 0.068, m.cream);
+  b.rod([0, 0.16, 0.062], [0.026, 0.195, 0.062], 0.003, m.ebonised);
+  b.rod([0, 0.16, 0.062], [-0.012, 0.214, 0.062], 0.0025, m.ebonised);
+}
+
+/** An aspidistra in a blue pot on an oak stand. */
+export function plant(b: Builder, m: Materials): void {
+  b.box([0.34, 0.03, 0.34], [0, 0.6, 0], m.darkOak);
+  for (const x of [-0.13, 0.13])
+    for (const z of [-0.13, 0.13]) b.box([0.032, 0.6, 0.032], [x, 0, z], m.darkOak);
+  b.box([0.26, 0.022, 0.26], [0, 0.18, 0], m.darkOak);
+  b.turned(
+    [[0.08, 0.63], [0.1, 0.65], [0.15, 0.76], [0.145, 0.84], [0.16, 0.87], [0.145, 0.87], [0.13, 0.82], [0, 0.82]],
+    [0, 0, 0], m.china,
+  );
+  const random = textures.seeded(17);
+  for (let i = 0; i < 30; i++) {
+    const length = 0.4 + random() * 0.32;
+    const width = 0.075 + random() * 0.035;
+    const reach = 0.25 + random() * 0.75;
+    const blade = new PlaneGeometry(1, 1, 4, 14);
+    const { position } = blade.attributes;
+    for (let k = 0; k < position.count; k++) {
+      const across = position.getX(k) * 2;
+      const t = position.getY(k) + 0.5;
+      // A thin stem that widens into the blade, arching over as it rises.
+      const spread = 0.05 + 0.95 * Math.sin(Math.PI * Math.min(1, Math.max(0, (t - 0.22) / 0.78))) ** 0.8;
+      const bend = reach * t * t;
+      position.setXYZ(
+        k,
+        (across * width * spread) / 2,
+        length * (t - 0.42 * reach * t * t * t),
+        length * bend * 0.75 + Math.abs(across) * 0.012 * spread,
+      );
+    }
+    blade.computeVertexNormals();
+    const turn = new Matrix4()
+      .makeRotationY(i * 2.4 + random() * 0.5)
+      .setPosition((random() - 0.5) * 0.09, 0.82, (random() - 0.5) * 0.09);
+    b.add(blade, m.leaf, turn);
+  }
+}
+
+/** A gathered curtain hanging in the plane x = 0, running along z. */
+export function curtain(b: Builder, m: Materials, width: number, height: number): void {
+  const cloth = new PlaneGeometry(width, height, 72, 6);
+  const { position } = cloth.attributes;
+  for (let i = 0; i < position.count; i++) {
+    const across = position.getX(i);
+    const up = position.getY(i) + height / 2;
+    const depth = 0.028 + 0.014 * (1 - up / height);
+    position.setXYZ(i, Math.sin((across / width) * 44) * depth, up, across);
+  }
+  cloth.computeVertexNormals();
+  b.add(cloth, m.curtain);
+}
