@@ -3,8 +3,10 @@
 Upload an image and turn it into a seamless repeating wallpaper. Everything runs in the browser, and images are never uploaded to a server.
 
 - Grid, drop and brick repeats, plus all 17 wallpaper symmetry groups, with live thumbnails of your own image.
+- Crop the original image by dragging its edges, or with sliders.
 - Fill each cell with part of the image, or stamp the whole image over a background.
 - Zoom, rotate, move, stretch, slant and flip, with hue, saturation, brightness and contrast.
+- See the design at real scale in a 3D sitting room of the 1870s, the time of William Morris. The room follows every change if the device is fast enough. If not, it redraws when you press "Update room". The "Live" checkbox overrides the choice.
 - Export one seamless tile, or a finished wallpaper at common screen sizes. Wallpapers use the size shown in the preview, where one copy is that many pixels wide.
 
 ## Deploy
@@ -32,4 +34,4 @@ uv run --project e2e playwright install chromium
 npm run build && npm run e2e
 ```
 
-The tilings are defined in `src/tilings.ts`, and drawing is in `src/render.ts`. The design is described in `docs/PLAN.md`.
+The tilings are defined in `src/tilings.ts`, and drawing is in `src/render.ts`. The room is in `src/room`, uses Three.js, and is downloaded only when first opened. Its furniture and textures are all generated in code. The designs are described in `docs/PLAN.md` and `docs/PLAN-crop-and-room.md`.

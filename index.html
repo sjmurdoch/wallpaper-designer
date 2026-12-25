@@ -12,6 +12,19 @@
   <main>
     <section class="stage" aria-label="Preview">
       <canvas id="preview" role="img" aria-label="Repeating wallpaper preview"></canvas>
+      <canvas id="room" tabindex="0" role="img" aria-label="The wallpaper in a sitting room of the 1870s. Use the arrow keys to look around, and plus and minus to move closer or away." hidden></canvas>
+      <p id="room-loading" hidden>Preparing the room…</p>
+      <div class="views" role="radiogroup" aria-label="View">
+        <label><input type="radio" name="view" value="pattern" checked><span>Pattern</span></label>
+        <label><input type="radio" name="view" value="room"><span>Room</span></label>
+      </div>
+      <div class="room-bar" id="room-bar" hidden>
+        <label class="check"><input id="live" type="checkbox"> Live</label>
+        <button id="update-room" type="button">Update room</button>
+        <button id="reset-look" type="button">Reset view</button>
+        <button id="save-room" type="button">Save picture</button>
+        <p id="room-note" role="status"></p>
+      </div>
       <div class="toolbar">
         <div class="group">
           <button id="undo" type="button">Undo</button>
@@ -20,7 +33,7 @@
           <button id="reset" type="button">Reset</button>
         </div>
         <label class="size" for="size">Size <input id="size" type="range"><output for="size"></output></label>
-        <label class="check"><input id="outlines" type="checkbox"> Show outlines</label>
+        <label class="check" id="outlines-field"><input id="outlines" type="checkbox"> Show outlines</label>
       </div>
       <p id="drop" hidden>Drop the image to use it</p>
     </section>

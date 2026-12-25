@@ -27,5 +27,7 @@ export default defineConfig({
   // Relative URLs work at any GitHub Pages path, whatever the repository is called.
   base: "./",
   define: { __REVISION__: JSON.stringify(revision()) },
+  // Three.js is one large file, loaded only when the room is opened.
+  build: { chunkSizeWarningLimit: 900 },
   test: { include: ["tests/**/*.test.ts"] },
 });

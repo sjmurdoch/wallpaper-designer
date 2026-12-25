@@ -1,0 +1,125 @@
+"""The room view. Timing is faked so that both paces are tested on any machine."""
+
+import io
+
+import numpy as np
+import pytest
+from PIL import Image
+from playwright.sync_api import expect
+
+FAST = "const now = performance.now.bind(performance); performance.now = () => now() / 1000;"
+SLOW = "const now = performance.now.bind(performance); performance.now = () => now() * 1000;"
+
+
+def open_room(page):
+    page.locator("input[name=view][value=room]").check()
+    expect(page.locator("#room[data-state=ready]")).to_be_visible(timeout=60_000)
+    expect(page.locator("#room-bar")).to_be_visible()
+
+
+def choose(page, tiling):
+    page.locator(f"input[name=tiling][value={tiling}]").check()
+
+
+def shown(page):
+    """The room as the person sees it."""
+    png = page.locator("#room").screenshot()
+    return np.asarray(Image.open(io.BytesIO(png)).convert("RGB")).astype(int)
+
+
+def difference(a, b):
+    return np.abs(a - b).mean()
+
+
+@pytest.fixture
+def fast(page):
+    page.add_init_script(FAST)
+
+
+@pytest.fixture
+def slow(page):
+    page.add_init_script(SLOW)
+
+
+def test_fast_device_follows_every_change(fast, app):
+    open_room(app)
+    expect(app.locator("#live")).to_be_checked()
+    expect(app.locator("#update-room")).to_be_hidden()
+    expect(app.locator("output[for=size]")).to_have_text("27 cm")
+    before = shown(app)
+    assert before.std() > 25, "the room is blank"
+    choose(app, "p6m")
+    app.wait_for_timeout(1500)
+    assert difference(before, shown(app)) > 2
+
+
+def test_slow_device_waits_to_be_asked(slow, app):
+    open_room(app)
+    update = app.locator("#update-room")
+    expect(app.locator("#live")).not_to_be_checked()
+    expect(update).to_be_disabled()
+    before = shown(app)
+    choose(app, "p6m")
+    expect(app.locator("#room-note")).to_contain_text("has changed")
+    app.wait_for_timeout(500)
+    # Only the note over the picture has changed so far.
+    assert difference(before[200:], shown(app)[200:]) < 0.5
+    update.click()
+    expect(update).to_be_disabled()
+    assert difference(before[200:], shown(app)[200:]) > 2
+
+
+def test_live_can_be_turned_on_by_hand(slow, app):
+    open_room(app)
+    choose(app, "p4m")
+    app.check("#live")
+    expect(app.locator("#update-room")).to_be_hidden()
+    expect(app.locator("#room-note")).to_have_text("")
+    for tiling in ("p6", "p3", "pmm", "grid", "drop", "brick"):
+        choose(app, tiling)
+        app.wait_for_timeout(100)
+    expect(app.locator("#live")).to_be_checked()
+
+
+def test_looking_around_and_saving(fast, app):
+    open_room(app)
+    before = shown(app)
+    app.locator("#room").focus()
+    for _ in range(4):
+        app.keyboard.press("ArrowLeft")
+    app.wait_for_timeout(1000)
+    assert difference(before, shown(app)) > 5
+    with app.expect_download() as info:
+        app.click("#save-room")
+    assert info.value.suggested_filename == "wallpaper-pmm-room.png"
+    with Image.open(info.value.path()) as image:
+        assert np.asarray(image.convert("L")).std() > 20
+
+
+def test_room_without_webgl_says_so(page, site):
+    page.add_init_script(
+        "const get = HTMLCanvasElement.prototype.getContext;"
+        "HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {"
+        " return kind.startsWith('webgl') ? null : get.call(this, kind, ...rest) }"
+    )
+    page.goto(site)
+    page.locator("#tile-note").filter(has_text="Saves").wait_for()
+    page.locator("input[name=view][value=room]").check()
+    expect(page.locator("#room-loading")).to_contain_text("needs WebGL")
+    page.locator("input[name=view][value=pattern]").check()
+    expect(page.locator("#preview")).to_be_visible()
+
+
+@pytest.mark.parametrize("width", [360, 720])
+def test_room_controls_fit(slow, app, width):
+    app.set_viewport_size({"width": width, "height": 780})
+    open_room(app)
+    assert app.evaluate("document.documentElement.scrollWidth") <= width
+    choose(app, "p4")
+    expect(app.locator("#room-note")).to_contain_text("has changed")
+    views, bar, tools = (
+        app.locator(s).bounding_box() for s in (".views", "#room-bar", ".toolbar")
+    )
+    assert views["x"] + views["width"] <= bar["x"]
+    assert bar["x"] + bar["width"] <= width
+    assert bar["y"] + bar["height"] <= tools["y"]

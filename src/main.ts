@@ -6,6 +6,10 @@ import {
   Motif, context, createCanvas, cropped, fillWithTile, layoutFor, placement,
   recolored, renderTile, safeScale, strokeOutline, toSource, trace,
 } from "./render";
+import { RoomController } from "./room/controller";
+import { Pace } from "./room/pace";
+import { METRES_PER_PIXEL, textureUnit, toCentimetres } from "./room/scale";
+import type { Paper } from "./room/view";
 import sampleUrl from "./sample.svg?url";
 import {
   DEFAULTS, History, LIMITS, clamp, randomize, sanitize, type Design, type NumericKey,
@@ -33,6 +37,7 @@ let colorKey = "";
 let motif: Motif | null = null;
 let cropKey = "";
 let cropping = false;
+let viewing: "pattern" | "room" = "pattern";
 
 // ---------------------------------------------------------------- Saved settings
 
@@ -66,7 +71,8 @@ interface Slider {
 
 const percent = (v: number) => `${Math.round(v * 100)}%`;
 const degrees = (v: number) => `${Math.round(v)}°`;
-const pixels = (v: number) => `${Math.round(v)} px`;
+const copySize = (v: number) =>
+  viewing === "room" ? `${Math.round(toCentimetres(v))} cm` : `${Math.round(v)} px`;
 
 const SLIDERS: Record<string, Slider[]> = {
   "crop-controls": [
@@ -154,7 +160,7 @@ function buildControls(): void {
     }
   const size = $<HTMLInputElement>("size");
   bindSlider(size, size.nextElementSibling as HTMLOutputElement, {
-    key: "size", label: "Size", log: true, format: pixels,
+    key: "size", label: "Size", log: true, format: copySize,
   });
 
   for (const key of ["flipX", "flipY", "transparent"] as const) {
@@ -271,6 +277,10 @@ function draw(): void {
   }
   drawSource(image, dpr);
   noteTileSize(image);
+  if (viewing === "room" && roomKey !== paperKey()) {
+    roomKey = paperKey();
+    room.designChanged();
+  }
 
   // Size and tiling choice do not alter the thumbnails.
   const { size: _size, tiling: _tiling, ...rest } = design;
@@ -509,6 +519,84 @@ function bindCanvases(): void {
   onZoom(sourceView, () => !cropping);
 }
 
+// ---------------------------------------------------------------- Room
+
+const pace = new Pace();
+const room = new RoomController({
+  canvas: $<HTMLCanvasElement>("room"),
+  pace,
+  paper: roomPaper,
+  onChange: syncRoom,
+});
+let imageCount = 0;
+let roomKey = "";
+
+/** Identifies what is on the walls, so that resizing the window is not a new design. */
+const paperKey = () => `${imageCount} ${JSON.stringify(design)}`;
+
+function roomPaper(): Paper | null {
+  const image = currentMotif();
+  if (!image) return null;
+  const metres = unitFor(image) * METRES_PER_PIXEL;
+  const layout = layoutFor(design, image.height / image.width);
+  // Paper is never see-through, so a clear background becomes plain stock.
+  const printed = design.transparent
+    ? { ...design, transparent: false, background: "#f1e9d8" }
+    : design;
+  return {
+    tile: renderTile(image, printed, textureUnit(layout, metres)),
+    width: layout.width * metres,
+    height: layout.height * metres,
+  };
+}
+
+function syncRoom(): void {
+  const open = viewing === "room";
+  const ready = open && room.state === "ready";
+  preview.hidden = open;
+  $("room").hidden = !open;
+  $("room").dataset.state = room.state;
+  $("room-loading").hidden = !open || room.state === "ready";
+  $("room-loading").textContent =
+    room.state === "failed"
+      ? "The room needs WebGL, which this browser does not have turned on."
+      : "Preparing the room…";
+  $("room-bar").hidden = !ready;
+  $("outlines-field").hidden = open;
+  $<HTMLInputElement>("live").checked = pace.live;
+  $("update-room").hidden = pace.live;
+  $<HTMLButtonElement>("update-room").disabled = !room.stale;
+  $("room-note").textContent = pace.live
+    ? ""
+    : room.stale
+      ? "The design has changed since this was drawn."
+      : room.slowed
+        ? "Live updates were slow, so they are now off."
+        : "";
+}
+
+function bindRoom(): void {
+  for (const input of document.querySelectorAll<HTMLInputElement>("input[name=view]"))
+    input.addEventListener("change", () => {
+      viewing = input.value === "room" ? "room" : "pattern";
+      syncRoom();
+      refresh();
+      if (viewing === "room") {
+        roomKey = paperKey();
+        void room.open();
+      }
+    });
+  $("live").addEventListener("change", () => {
+    pace.choose($<HTMLInputElement>("live").checked);
+    if (pace.live) room.update();
+    syncRoom();
+  });
+  $("update-room").addEventListener("click", () => room.update());
+  $("reset-look").addEventListener("click", () => room.resetLook());
+  $("save-room").addEventListener("click", () =>
+    room.save((blob) => saveBlob(blob, "room")));
+}
+
 // ---------------------------------------------------------------- Images in
 
 function showMessage(text: string): void {
@@ -525,6 +613,7 @@ async function loadImage(url: string): Promise<HTMLCanvasElement> {
 function useSource(canvas: HTMLCanvasElement): void {
   source = canvas;
   colored = null;
+  imageCount++;
   thumbnailKey = "";
   refresh();
 }
@@ -596,8 +685,11 @@ function noteTileSize(image: Motif): void {
   $("tile-note").textContent = `Saves ${width} × ${height} px, one full repeat.${reduced}`;
 }
 
-async function download(canvas: HTMLCanvasElement, suffix: string): Promise<void> {
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+function download(canvas: HTMLCanvasElement, suffix: string): void {
+  canvas.toBlob((blob) => saveBlob(blob, suffix), "image/png");
+}
+
+function saveBlob(blob: Blob | null, suffix: string): void {
   if (!blob) {
     showMessage("The browser could not save an image this large. Try a smaller size.");
     return;
@@ -616,7 +708,7 @@ function bindExports(): void {
     const image = currentMotif();
     if (!image) return;
     const tile = renderTile(image, design, tileUnit(image));
-    void download(tile, `tile-${tile.width}x${tile.height}`);
+    download(tile, `tile-${tile.width}x${tile.height}`);
   });
   $("save-wallpaper").addEventListener("click", () => {
     const image = currentMotif();
@@ -626,7 +718,7 @@ function bindExports(): void {
     const wanted = unitFor(image);
     const unit = safeScale(layoutFor(design, image.height / image.width), wanted);
     fillWithTile(canvas, renderTile(image, design, unit), wanted / unit);
-    void download(canvas, `${width}x${height}`);
+    download(canvas, `${width}x${height}`);
   });
 }
 
@@ -678,9 +770,11 @@ bindCrop();
 bindInputs();
 bindExports();
 bindToolbar();
+bindRoom();
 showRevision();
 refresh();
 new ResizeObserver(refresh).observe(preview);
+new ResizeObserver(() => room.redraw()).observe($("room"));
 loadImage(sampleUrl).then(
   // Keep an image the person opened while the sample was loading.
   (canvas) => source ?? useSource(canvas),
