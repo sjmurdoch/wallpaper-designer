@@ -2,6 +2,7 @@
 
 import io
 import re
+import tomllib
 
 import numpy as np
 import pytest
@@ -170,3 +171,33 @@ def test_photo_code_is_only_loaded_when_asked_for(fast, app):
     app.on("request", lambda r: requests.append(r.url))
     open_room(app)
     assert not [u for u in requests if "photo" in u or u.endswith(".tza")]
+
+
+def specification(page):
+    with page.expect_download() as info:
+        page.click("#save-specification")
+    assert info.value.suggested_filename.endswith("-specification.toml")
+    return tomllib.loads(info.value.path().read_text(encoding="utf-8"))
+
+
+def test_specification_records_the_design_and_the_view(fast, app):
+    # The opening view is recorded even if the room was never opened.
+    first = specification(app)
+    assert first["tiling"]["id"] == "pmm"
+    assert first["image"]["name"] == "Sample image"
+    home = first["room"]["view"]
+
+    choose(app, "p6m")
+    open_room(app)
+    app.locator("#room").focus()
+    for key in ["ArrowLeft", "ArrowUp", "+"]:
+        app.keyboard.press(key)
+    second = specification(app)
+    assert second["tiling"] == {
+        "id": "p6m", "name": "Snowflake", "symmetry_group": "p6m",
+    }
+    view = second["room"]["view"]
+    assert view["target"] == home["target"]
+    assert all(view[key] != home[key] for key in ["turn", "tilt", "distance"])
+    app.click("#reset-look")
+    assert specification(app)["room"]["view"] == home

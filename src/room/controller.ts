@@ -1,3 +1,4 @@
+import { HOME, type Look } from "./look";
 import type { Pace } from "./pace";
 import type { PhotoProgress, PhotoView } from "./photo";
 import type { RoomView } from "./view";
@@ -88,6 +89,11 @@ export class RoomController {
 
   redraw(): void {
     if (this.state === "ready") this.schedule(false);
+  }
+
+  /** Where the camera is, or would be when the room is first opened. */
+  get look(): Look {
+    return { ...(this.view?.look ?? HOME) };
   }
 
   /** Whether a photo is being rendered now. */

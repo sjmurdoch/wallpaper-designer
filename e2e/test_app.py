@@ -1,6 +1,7 @@
 import io
 import re
 import subprocess
+import tomllib
 
 import numpy as np
 import pytest
@@ -213,3 +214,15 @@ def test_crop_sliders_cannot_remove_the_whole_image(app):
     set_slider(app, "cropTop", 0.9)
     set_slider(app, "cropBottom", 0.9)
     expect(app.locator("output[for=cropBottom]")).to_have_text("5%")
+
+
+def test_specification_gives_the_original_size_and_crop(app):
+    upload_and_wait(app, np.full((1500, 3000, 3), 90, np.uint8))
+    set_slider(app, "cropLeft", 0.25)
+    with app.expect_download() as info:
+        app.click("#save-specification")
+    text = info.value.path().read_text(encoding="utf-8")
+    saved = tomllib.loads(text)
+    # The app works on a smaller copy of an image this large.
+    assert (saved["image"]["width"], saved["image"]["height"]) == (3000, 1500)
+    assert saved["crop"] == {"left": 0.25, "right": 0, "top": 0, "bottom": 0}

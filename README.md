@@ -9,6 +9,7 @@ Upload an image and turn it into a seamless repeating wallpaper. Everything runs
 - See the design at real scale in a 3D sitting room of the 1870s, the time of William Morris. The room follows every change if the device is fast enough. If not, it redraws when you press "Update room". The "Live" checkbox overrides the choice.
 - Render a realistic picture of the room with "Render photo". It traces how light bounces between surfaces, which takes from under a minute to a few minutes. It needs a browser with WebGPU, and runs only when you press the button.
 - Export one seamless tile, or a finished wallpaper at common screen sizes. Wallpapers use the size shown in the preview, where one copy is that many pixels wide.
+- Export a specification: a [TOML](https://toml.io) file with the image's name and size, the crop, the tiling and its parameters, the colours and the room view. It does not contain the image, and cannot yet be loaded back in.
 
 ## Deploy
 

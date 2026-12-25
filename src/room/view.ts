@@ -4,12 +4,11 @@ import {
   type Scene,
 } from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { HOME, RANGE, TARGET, type Look } from "./look";
 import { createRoom } from "./scene";
 import { hang, type Paper } from "./wallpaper";
 
-const TARGET = new Vector3(0, 1.2, -1.3);
-const HOME = { turn: 21, tilt: 4, distance: 4.6 };
-const RANGE = { turn: [-22, 40], tilt: [-6, 20], distance: [1.9, 4.6] } as const;
+const CENTRE = new Vector3(...TARGET);
 
 const limit = (value: number, [low, high]: readonly [number, number]) =>
   MathUtils.clamp(value, low, high);
@@ -19,7 +18,7 @@ export class RoomView {
   private readonly scene: Scene;
   readonly camera = new PerspectiveCamera(46, 1, 0.05, 30);
   private readonly wallpaper = new MeshStandardMaterial({ roughness: 0.92 });
-  private look = { ...HOME };
+  look: Look = { ...HOME };
   private pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
 
   constructor(private readonly canvas: HTMLCanvasElement) {
@@ -59,8 +58,8 @@ export class RoomView {
       .setFromSphericalCoords(
         distance, MathUtils.degToRad(90 - tilt), MathUtils.degToRad(turn),
       )
-      .add(TARGET);
-    this.camera.lookAt(TARGET);
+      .add(CENTRE);
+    this.camera.lookAt(CENTRE);
     this.renderer.render(this.scene, this.camera);
     // Reading one pixel is the only dependable way to wait for the drawing.
     const gl = this.renderer.getContext();

@@ -11,6 +11,7 @@ import { Pace } from "./room/pace";
 import { METRES_PER_PIXEL, textureUnit, toCentimetres } from "./room/scale";
 import type { Paper } from "./room/wallpaper";
 import sampleUrl from "./sample.svg?url";
+import { specification } from "./specification";
 import {
   DEFAULTS, History, LIMITS, clamp, randomize, sanitize, type Design, type NumericKey,
 } from "./state";
@@ -32,6 +33,8 @@ let design = loadDesign();
 const history = new History<Design>(design);
 let source: HTMLCanvasElement | null = null;
 let fileName = "wallpaper";
+/** The image as opened, before any reduction in size. */
+let original = { name: "", width: 0, height: 0 };
 let colored: HTMLCanvasElement | null = null;
 let colorKey = "";
 let motif: Motif | null = null;
@@ -628,15 +631,26 @@ function showMessage(text: string): void {
   $("message").textContent = text;
 }
 
-async function loadImage(url: string): Promise<HTMLCanvasElement> {
+interface Loaded {
+  canvas: HTMLCanvasElement;
+  width: number;
+  height: number;
+}
+
+async function loadImage(url: string): Promise<Loaded> {
   const image = new Image();
   image.src = url;
   await image.decode();
-  return toSource(image);
+  const canvas = toSource(image);
+  // An SVG without a size reports zero.
+  return {
+    canvas, width: image.naturalWidth || canvas.width, height: image.naturalHeight || canvas.height,
+  };
 }
 
-function useSource(canvas: HTMLCanvasElement): void {
+function useSource({ canvas, width, height }: Loaded, name: string): void {
   source = canvas;
+  original = { name, width, height };
   colored = null;
   imageCount++;
   thumbnailKey = "";
@@ -646,13 +660,13 @@ function useSource(canvas: HTMLCanvasElement): void {
 async function openFile(file: File): Promise<void> {
   const url = URL.createObjectURL(file);
   try {
-    const canvas = await loadImage(url);
+    const image = await loadImage(url);
     fileName = file.name.replace(/\.[^.]*$/, "") || "wallpaper";
     showMessage("");
     // Start the new image whole, centred and unrotated, but keep the tiling and colours.
     const { zoom, rotation, x, y, stretch, skewX, skewY, flipX, flipY } = DEFAULTS;
     change({ zoom, rotation, x, y, stretch, skewX, skewY, flipX, flipY, ...NO_CROP });
-    useSource(canvas);
+    useSource(image, file.name);
   } catch {
     showMessage(`Could not open ${file.name}. Try a PNG, JPEG, WebP, GIF or SVG image.`);
   } finally {
@@ -714,7 +728,7 @@ function download(canvas: HTMLCanvasElement, suffix: string): void {
   canvas.toBlob((blob) => saveBlob(blob, suffix), "image/png");
 }
 
-function saveBlob(blob: Blob | null, suffix: string): void {
+function saveBlob(blob: Blob | null, suffix: string, extension = "png"): void {
   if (!blob) {
     showMessage("The browser could not save an image this large. Try a smaller size.");
     return;
@@ -722,7 +736,7 @@ function saveBlob(blob: Blob | null, suffix: string): void {
   showMessage("");
   const link = document.createElement("a");
   link.href = URL.createObjectURL(blob);
-  link.download = `${fileName}-${design.tiling}-${suffix}.png`;
+  link.download = `${fileName}-${design.tiling}-${suffix}.${extension}`;
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 }
@@ -744,6 +758,16 @@ function bindExports(): void {
     const unit = safeScale(layoutFor(design, image.height / image.width), wanted);
     fillWithTile(canvas, renderTile(image, design, unit), wanted / unit);
     download(canvas, `${width}x${height}`);
+  });
+  $("save-specification").addEventListener("click", () => {
+    if (!source) return;
+    const text = specification({
+      design,
+      image: original,
+      look: room.look,
+      revision: revisionText(),
+    });
+    saveBlob(new Blob([text], { type: "application/toml" }), "specification", "toml");
   });
 }
 
@@ -770,9 +794,14 @@ function bindToolbar(): void {
   });
 }
 
+function revisionText(): string {
+  const { hash, dirty } = __REVISION__;
+  return `${hash.slice(0, 7)}${dirty ? " (modified)" : ""}`;
+}
+
 function showRevision(): void {
-  const { hash, dirty, url } = __REVISION__;
-  const text = `${hash.slice(0, 7)}${dirty ? " (modified)" : ""}`;
+  const { hash, url } = __REVISION__;
+  const text = revisionText();
   const target = $("revision");
   target.append("Revision ");
   if (url) {
@@ -802,6 +831,6 @@ new ResizeObserver(refresh).observe(preview);
 new ResizeObserver(() => room.redraw()).observe($("room"));
 loadImage(sampleUrl).then(
   // Keep an image the person opened while the sample was loading.
-  (canvas) => source ?? useSource(canvas),
+  (image) => source ?? useSource(image, "Sample image"),
   () => showMessage("The sample image did not load. Upload an image to begin."),
 );
