@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.venv/
+__pycache__/
+.pytest_cache/
+e2e/artifacts/
+.DS_Store
