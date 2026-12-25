@@ -44,13 +44,18 @@ export class Builder {
 
   cushion(size: Vec, base: Vec, material: Material, rotation: Vec = [0, 0, 0]): void {
     const radius = Math.min(...size) * 0.42;
-    this.add(new RoundedBoxGeometry(...size, 4, radius), material, place(size[1], base, rotation));
+    this.add(grained(new RoundedBoxGeometry(...size, 4, radius), size), material, place(size[1], base, rotation));
   }
 
   /** A turned shape from [radius, height] points. */
-  turned(profile: [number, number][], base: Vec, material: Material, segments = 28): void {
+  turned(
+    profile: [number, number][], base: Vec, material: Material,
+    mapping: TurnedMapping = "metres", segments = 28,
+  ): void {
     const points = profile.map(([r, y]) => new Vector2(r, y));
-    this.add(new LatheGeometry(points, segments), material, new Matrix4().setPosition(...base));
+    const shape = new LatheGeometry(points, segments);
+    mapTurned(shape, points, mapping);
+    this.add(shape, material, new Matrix4().setPosition(...base));
   }
 
   ball(radius: number, centre: Vec, material: Material, squash = 1): void {
@@ -69,8 +74,11 @@ export class Builder {
       new Vector3(0, 1, 0),
       b.clone().sub(a).normalize(),
     );
+    const shape = new CylinderGeometry(radius, radius, length, 12);
+    const { uv } = shape.attributes;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2 * Math.PI * radius, uv.getY(i) * length);
     this.add(
-      new CylinderGeometry(radius, radius, length, 12),
+      shape,
       material,
       new Matrix4().compose(a.add(b).multiplyScalar(0.5), turn, new Vector3(1, 1, 1)),
     );
@@ -125,6 +133,26 @@ function bevelled(size: Vec): BufferGeometry {
   return new RoundedBoxGeometry(...size, 2, radius);
 }
 
+/**
+ * How a texture covers a turned shape: in metres around and along it, once
+ * around and along it, or in metres as seen from above.
+ */
+export type TurnedMapping = "metres" | "wrapped" | "flat";
+
+function mapTurned(shape: BufferGeometry, points: Vector2[], mapping: TurnedMapping): void {
+  const { position, uv } = shape.attributes;
+  const along = [0];
+  points.slice(1).forEach((p, i) => along.push(along[i] + p.distanceTo(points[i])));
+  const total = along[along.length - 1];
+  const widest = Math.max(...points.map((p) => p.x));
+  for (let i = 0; i < position.count; i++) {
+    const distance = along[i % points.length];
+    if (mapping === "flat") uv.setXY(i, position.getX(i), position.getZ(i));
+    else if (mapping === "wrapped") uv.setY(i, distance / total);
+    else uv.setXY(i, uv.getX(i) * 2 * Math.PI * widest, distance);
+  }
+}
+
 let offset = 0;
 
 /** Texture coordinates in metres, with the grain along the longest side. */
@@ -136,8 +164,11 @@ function grained(geometry: BufferGeometry, size: Vec): BufferGeometry {
     const p = [position.getX(i), position.getY(i), position.getZ(i)];
     const n = [normal.getX(i), normal.getY(i), normal.getZ(i)].map(Math.abs);
     const facing = n.indexOf(Math.max(...n));
-    const across = [0, 1, 2].find((axis) => axis !== long && axis !== facing) ?? 0;
-    uv.setXY(i, p[across] + offset, p[long] + offset);
+    const [across, along] = facing === long
+      // The ends show the layers through the thickness.
+      ? [0, 1, 2].filter((axis) => axis !== long).sort((a, b) => size[a] - size[b])
+      : [[0, 1, 2].find((axis) => axis !== long && axis !== facing) ?? 0, long];
+    uv.setXY(i, p[across] + offset, p[along] + offset);
   }
   return geometry;
 }

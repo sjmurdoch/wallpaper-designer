@@ -1,11 +1,11 @@
 import {
-  DoubleSide, LatheGeometry, Matrix4, MeshStandardMaterial, PlaneGeometry, SplineCurve, Vector2,
-  type Material,
+  CircleGeometry, DoubleSide, LatheGeometry, Matrix4, MeshStandardMaterial, PlaneGeometry, SplineCurve, Vector2,
+  type Material, type Texture,
 } from "three";
 import type { Builder } from "./build";
 import * as textures from "./textures";
 
-/** Set `photo` for true light levels and surface relief, which path tracing needs. */
+/** Set `photo` for true light levels, which path tracing needs. */
 export function createMaterials(photo = false) {
   const standard = (options: ConstructorParameters<typeof MeshStandardMaterial>[0]) =>
     new MeshStandardMaterial({ roughness: 0.7, ...options });
@@ -16,8 +16,12 @@ export function createMaterials(photo = false) {
     material.userData.glows = true;
     return material;
   };
+  const halfMetre = (texture: Texture) => {
+    texture.repeat.set(2, 2);
+    return texture;
+  };
   const lit = (preview: number, real: number) => (photo ? real : preview);
-  const materials = {
+  const plain = {
     paint: standard({ color: "#48645a", roughness: 0.5 }),
     plaster: standard({ color: "#e6dcc6", roughness: 0.95 }),
     oak: standard({ map: textures.wood("#76502e", "#2e1a0a", "#b98b57", 1), roughness: 0.55 }),
@@ -27,9 +31,9 @@ export function createMaterials(photo = false) {
     rug: standard({ map: textures.rug(), roughness: 1 }),
     tiles: standard({ map: textures.tiles(), roughness: 0.2 }),
     rush: standard({ map: textures.rush(), roughness: 0.9 }),
-    velvet: standard({ map: textures.cloth("#7c3323", "#d08a5c", 4), roughness: 0.95 }),
+    velvet: standard({ map: halfMetre(textures.cloth("#7c3323", "#d08a5c", 4)), roughness: 0.95 }),
     curtain: standard({
-      map: textures.cloth("#8d5a2b", "#e0b878", 6), roughness: 0.95, side: DoubleSide,
+      map: halfMetre(textures.cloth("#8d5a2b", "#e0b878", 6)), roughness: 0.95, side: DoubleSide,
     }),
     iron: standard({ color: "#1b1a1a", roughness: 0.55, metalness: 0.5 }),
     soot: standard({ color: "#0c0a09", roughness: 1 }),
@@ -43,19 +47,12 @@ export function createMaterials(photo = false) {
     flame: glowing("#ff8a1c", lit(1.15, 0.42)),
     shade: glowing("#ffd9a0", lit(1.1, 1.5)),
     garden: glowing("#ffffff", lit(1.25, 6), { emissiveMap: textures.garden() }),
-  } satisfies Record<string, Material>;
-  if (photo) {
-    const relief: [MeshStandardMaterial, number][] = [
-      [materials.floor, 0.5], [materials.oak, 0.25], [materials.darkOak, 0.25], [materials.rug, 3],
-      [materials.rush, 3], [materials.velvet, 2], [materials.curtain, 2],
-    ];
-    for (const [material, depth] of relief) {
-      material.bumpMap = material.map;
-      material.bumpScale = depth;
-    }
-    materials.floor.roughness = 0.36;
-  }
-  return materials;
+  } satisfies Record<string, MeshStandardMaterial>;
+  // Things that only photos tell apart from the materials they are made of.
+  return {
+    ...plain, vase: plain.china, pot: plain.china, globe: plain.shade,
+    dial: plain.cream, letter: plain.cream, pages: plain.cream,
+  };
 }
 
 export type Materials = ReturnType<typeof createMaterials>;
@@ -110,7 +107,7 @@ export function morrisChair(b: Builder, m: Materials): void {
 
 /** A small round table on a turned pillar. */
 export function table(b: Builder, m: Materials): void {
-  b.turned([[0, 0.67], [0.36, 0.67], [0.38, 0.685], [0.38, 0.7], [0, 0.7]], [0, 0, 0], m.oak, 48);
+  b.turned([[0, 0.67], [0.36, 0.67], [0.38, 0.685], [0.38, 0.7], [0, 0.7]], [0, 0, 0], m.oak, "flat", 48);
   b.turned(
     [[0.05, 0.13], [0.06, 0.2], [0.028, 0.27], [0.05, 0.4], [0.028, 0.52], [0.045, 0.62], [0.12, 0.67]],
     [0, 0, 0], m.oak,
@@ -149,7 +146,10 @@ export function writingTable(b: Builder, m: Materials): void {
 /** Paper on a blotter, with an inkwell and pen. */
 export function writingThings(b: Builder, m: Materials): void {
   b.box([0.44, 0.005, 0.32], [0, 0, 0], m.velvet);
-  b.at([0.02, 0.005, 0.01], 7, () => b.box([0.2, 0.003, 0.26], [0, 0, 0], m.cream));
+  b.at([0.02, 0.005, 0.01], 7, () => {
+    b.box([0.2, 0.003, 0.26], [0, 0, 0], m.cream);
+    b.add(new PlaneGeometry(0.2, 0.26).rotateX(-Math.PI / 2).translate(0, 0.0034, 0), m.letter);
+  });
   b.turned([[0, 0], [0.034, 0], [0.036, 0.03], [0.02, 0.045], [0.022, 0.055], [0, 0.055]], [0.29, 0, -0.1], m.china);
   b.rod([0.05, 0.012, 0.09], [0.15, 0.014, -0.05], 0.004, m.ebonised);
 }
@@ -162,7 +162,7 @@ export function oilLamp(b: Builder, m: Materials): void {
   );
   b.turned(
     [[0.05, 0.28], [0.1, 0.31], [0.115, 0.36], [0.1, 0.41], [0.055, 0.445], [0.05, 0.46]],
-    [0, 0, 0], m.shade,
+    [0, 0, 0], m.globe, "wrapped",
   );
   b.turned([[0.022, 0.44], [0.02, 0.56]], [0, 0, 0], m.shade);
 }
@@ -173,7 +173,7 @@ export function books(b: Builder, m: Materials): void {
   for (const [thick, cover, turn] of stack) {
     b.at([0, y, 0], turn, () => {
       b.box([0.15, thick, 0.21], [0, 0, 0], cover);
-      b.box([0.142, thick - 0.008, 0.212], [0.006, 0.004, 0], m.cream);
+      b.box([0.142, thick - 0.008, 0.212], [0.006, 0.004, 0], m.pages);
     });
     y += thick;
   }
@@ -182,6 +182,16 @@ export function books(b: Builder, m: Materials): void {
 export function vase(b: Builder, m: Materials, scale: number): void {
   const at = (points: [number, number][]) =>
     points.map(([r, y]): [number, number] => [r * scale, y * scale]);
+  if (m.vase !== m.china) {
+    // One smooth outline, evenly spaced so that the ornament keeps its shape.
+    const outline = new SplineCurve(at([
+      [0.05, 0], [0.06, 0.02], [0.1, 0.12], [0.095, 0.18], [0.085, 0.21],
+      [0.045, 0.25], [0.04, 0.29], [0.06, 0.32],
+    ]).map((point) => new Vector2(...point)));
+    b.turned(outline.getSpacedPoints(64).map(({ x, y }) => [x, y]), [0, 0, 0], m.vase, "wrapped", 64);
+    b.turned(at([[0.06, 0.32], [0.05, 0.32], [0.03, 0.28], [0, 0.27]]), [0, 0, 0], m.cream);
+    return;
+  }
   b.turned(at([[0, 0], [0.05, 0], [0.06, 0.02], [0.1, 0.12], [0.095, 0.18]]), [0, 0, 0], m.china);
   b.turned(at([[0.095, 0.18], [0.085, 0.21]]), [0, 0, 0], m.cream);
   b.turned(at([[0.085, 0.21], [0.045, 0.25], [0.04, 0.29], [0.06, 0.32], [0.05, 0.32], [0.03, 0.28]]),
@@ -204,6 +214,7 @@ export function mantelClock(b: Builder, m: Materials): void {
   b.box([0.14, 0.05, 0.09], [0, 0.295, 0], m.ebonised);
   b.rod([0, 0.16, 0.045], [0, 0.16, 0.056], 0.078, m.brass);
   b.rod([0, 0.16, 0.05], [0, 0.16, 0.059], 0.068, m.cream);
+  b.add(new CircleGeometry(0.068, 48).translate(0, 0.16, 0.0594), m.dial);
   b.rod([0, 0.16, 0.062], [0.026, 0.195, 0.062], 0.003, m.ebonised);
   b.rod([0, 0.16, 0.062], [-0.012, 0.214, 0.062], 0.0025, m.ebonised);
 }
@@ -231,9 +242,11 @@ export function plant(b: Builder, m: Materials): void {
     for (const z of [-0.13, 0.13]) b.box([0.032, 0.6, 0.032], [x, 0, z], m.darkOak);
   b.box([0.26, 0.022, 0.26], [0, 0.18, 0], m.darkOak);
   b.turned(
-    [[0.08, 0.63], [0.1, 0.65], [0.15, 0.76], [0.145, 0.84], [0.16, 0.87], [0.145, 0.87], [0.13, 0.82], [0, 0.82]],
-    [0, 0, 0], m.china,
+    [[0.08, 0.63], [0.1, 0.65], [0.15, 0.76], [0.145, 0.84], [0.16, 0.87]],
+    [0, 0, 0], m.pot, "wrapped", 64,
   );
+  b.turned([[0.16, 0.87], [0.145, 0.87], [0.13, 0.82]], [0, 0, 0], m.pot === m.china ? m.china : m.cream);
+  b.turned([[0.13, 0.82], [0, 0.82]], [0, 0, 0], m.pot === m.china ? m.china : m.soot);
   const random = textures.seeded(17);
   for (let i = 0; i < 30; i++) {
     const length = 0.4 + random() * 0.32;
@@ -265,11 +278,13 @@ export function plant(b: Builder, m: Materials): void {
 /** A gathered curtain hanging in the plane x = 0, running along z. */
 export function curtain(b: Builder, m: Materials, width: number, height: number): void {
   const cloth = new PlaneGeometry(width, height, 72, 6);
-  const { position } = cloth.attributes;
+  const { position, uv } = cloth.attributes;
   for (let i = 0; i < position.count; i++) {
     const across = position.getX(i);
     const up = position.getY(i) + height / 2;
     const depth = 0.028 + 0.014 * (1 - up / height);
+    // The gathers take up twice the width in cloth.
+    uv.setXY(i, across * 2, up);
     position.setXYZ(i, Math.sin((across / width) * 44) * depth, up, across);
   }
   cloth.computeVertexNormals();

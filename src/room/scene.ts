@@ -26,13 +26,13 @@ export const PAPER_CENTRE = {
 };
 
 /**
- * Build the room. For a photo, only real light sources are used and the room is
- * closed behind the camera, because the light is traced as it bounces around.
+ * Build the room. With materials for a photo, only real light sources are used and the
+ * room is closed behind the camera, because the light is traced as it bounces around.
  */
-export function createRoom(wallpaper: Material, photo = false): Scene {
+export function createRoom(wallpaper: Material, photo?: furniture.Materials): Scene {
   const scene = new Scene();
   scene.background = new Color("#2a2119");
-  const m = furniture.createMaterials(photo);
+  const m = photo ?? furniture.createMaterials();
   const b = new Builder();
   walls(b, m, wallpaper);
   fireplace(b, m);

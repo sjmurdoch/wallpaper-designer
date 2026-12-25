@@ -4,6 +4,7 @@ import {
 import { initUNetFromURL } from "oidn-webgpu";
 import weightsUrl from "oidn-weights/rt_hdr_alb_nrm.tza?url";
 import { OIDNDenoiser, WebGPUPathTracer } from "three-gpu-pathtracer/webgpu";
+import { createPhotoMaterials } from "./photo-materials";
 import { createRoom } from "./scene";
 import { exposureFor } from "./scale";
 import { hang, lightness, type Paper } from "./wallpaper";
@@ -26,7 +27,7 @@ const BOUNCES = 10;
 /** Path traces the room, following light as it bounces between the surfaces. */
 export class PhotoView {
   private readonly wallpaper = new MeshStandardMaterial({ roughness: 0.9 });
-  private readonly scene = createRoom(this.wallpaper, true);
+  private readonly scene = createRoom(this.wallpaper, createPhotoMaterials());
   private readonly tracer: WebGPUPathTracer;
   private frame = 0;
   private ready = false;

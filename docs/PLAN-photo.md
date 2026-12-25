@@ -8,3 +8,6 @@
 - An oak writing table in the style of the period stands in the alcove, with a lamp, books and writing things. It appears in both the quick view and the photo.
 - The exposure is set from the average lightness of the wallpaper, because pale paper brightens the whole room and would otherwise wash out.
 - A finished or unfinished photo is kept until the view or the design really changes. A click or a change of window size does not discard it.
+- Photos have their own surfaces (`photo-materials.ts`): quarter-sawn oak, brushed paint, trowelled plaster, woven cloth, tarnished brass, glazed tiles, veined leaves, glowing coals, a clock dial and a handwritten letter. Everything is drawn in code, so there is nothing to download.
+- The vases and plant pot are jasperware (`relief.ts`). The ornament is drawn once in greys, and both the white clay and its relief come from that drawing.
+- The quick view keeps its plain materials, so that it stays fast.
