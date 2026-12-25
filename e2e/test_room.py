@@ -114,12 +114,12 @@ def test_room_without_webgl_says_so(page, site):
 
 def test_room_opens_without_its_pictures(page, site):
     blocked = []
-    for name in ("holland-park-carpet", "dutch-tiles"):
+    for name in ("holland-park-carpet", "webb-birds"):
         page.route(f"**/{name}*", lambda route, _, name=name: (blocked.append(name), route.abort()))
     page.goto(site)
     page.locator("#tile-note").filter(has_text="Saves").wait_for()
     open_room(page)
-    assert {"holland-park-carpet", "dutch-tiles"} == set(blocked)
+    assert {"holland-park-carpet", "webb-birds"} == set(blocked)
     expect(page.locator("footer")).to_contain_text("© Victoria and Albert Museum, London")
 
 

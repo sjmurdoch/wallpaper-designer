@@ -46,7 +46,7 @@ export function reflectance(pixels: ArrayLike<number>): number {
  * metres. `half` and `high` are the opening, and `inner` is half the width of the tiling.
  */
 export function tiledSurround(height: number) {
-  const [rows, above, beside, across] = [7, 2, 2, 4];
+  const [rows, above, beside, across] = [6, 2, 2, 3];
   const tile = height / rows;
   const columns = across + 2 * beside;
   return {

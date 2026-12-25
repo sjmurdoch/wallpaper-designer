@@ -152,7 +152,7 @@ function fireplace(b: Builder, m: furniture.Materials): void {
   const z = BREAST.z;
   // The tiles stand on the hearth and reach up to the frieze.
   const hearth = 0.03;
-  const frieze = 0.94;
+  const frieze = 0.942;
   const { tile, rows, columns, inner, half, high } = tiledSurround(frieze - hearth);
   const open = { half, high: hearth + high };
   // Painted boards either side, then the tiled slips around the opening.
@@ -194,21 +194,22 @@ function fireplace(b: Builder, m: furniture.Materials): void {
   for (const s of [-1, 1]) b.box([0.02, open.high, deep + 0.04], [s * open.half, 0, z - deep / 2 + 0.02], m.soot);
   b.box([open.half * 2, 0.02, deep + 0.04], [0, open.high - 0.02, z - deep / 2 + 0.02], m.soot);
   b.box([1.5, 0.03, 0.92], [0, 0, z + 0.05], m.iron);
+  const grate = open.half - 0.045;
   for (let i = 0; i < 4; i++)
-    b.rod([-0.25, 0.14 + i * 0.05, z + 0.02], [0.25, 0.14 + i * 0.05, z + 0.02], 0.007, m.iron);
-  for (const x of [-0.25, 0.25]) {
+    b.rod([-grate, 0.14 + i * 0.05, z + 0.02], [grate, 0.14 + i * 0.05, z + 0.02], 0.007, m.iron);
+  for (const x of [-grate, grate]) {
     b.rod([x, 0.03, z + 0.02], [x, 0.36, z + 0.02], 0.012, m.iron);
     b.ball(0.022, [x, 0.375, z + 0.02], m.brass);
   }
   for (let i = 0; i < 26; i++) {
     const spot: Vec = [
-      Math.sin(i * 2.4) * 0.2, 0.15 + (i % 3) * 0.045, z - 0.14 + Math.cos(i * 1.7) * 0.1,
+      Math.sin(i * 2.4) * (grate - 0.04), 0.15 + (i % 3) * 0.045, z - 0.14 + Math.cos(i * 1.7) * 0.1,
     ];
     b.ball(0.042, spot, i % 3 ? m.coals : m.soot, 0.8);
   }
   const flames = [[-0.17, 0.12], [-0.11, 0.2], [-0.05, 0.27], [0.01, 0.22], [0.06, 0.29], [0.12, 0.18], [0.17, 0.13]];
   flames.forEach(([x, high], i) =>
-    b.at([x, 0.24, z - 0.15 + (i % 3) * 0.045], 0, () => furniture.flame(b, m, high, i * 1.9)));
+    b.at([x * grate * 4, 0.24, z - 0.15 + (i % 3) * 0.045], 0, () => furniture.flame(b, m, high, i * 1.9)));
 
   // A brass fender.
   b.rod([-0.72, 0.15, z + 0.48], [0.72, 0.15, z + 0.48], 0.012, m.brass);

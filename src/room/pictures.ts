@@ -1,6 +1,6 @@
 import { SRGBColorSpace, Texture } from "three";
 import carpet from "./images/holland-park-carpet.webp";
-import tiles from "./images/dutch-tiles.webp";
+import tiles from "./images/webb-birds.webp";
 
 /** The photographs of real things in the room. Any that could not be fetched is null. */
 export interface Pictures {

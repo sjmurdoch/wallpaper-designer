@@ -187,9 +187,9 @@ export function oak(base: string, dark: string, light: string, seed: number): { 
 
 /** The uneven glaze of the tiles, rounded off at the edges. Matches the sheet in tiles.ts. */
 export const glaze = (): Texture => {
-  const cell = 160;
+  const cell = 192;
   const [w, h] = [SHEET.columns * cell, SHEET.rows * cell];
-  const ripple = noise(w, h, [15, 6], 3, 41);
+  const ripple = noise(w, h, [9, 6], 3, 41);
   return fromPixels(w, h, (i, out) => {
     const edge = (v: number) => Math.min(v % cell, cell - 1 - (v % cell));
     const distance = Math.min(edge(i % w), edge(Math.floor(i / w)));

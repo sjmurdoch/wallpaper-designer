@@ -77,6 +77,8 @@ export function createPhotoMaterials(pictures: Pictures): Materials {
   dress(m.velvet, { bumpMap: m.velvet.map, bumpScale: 0.002 });
   dress(m.curtain, { bumpMap: m.curtain.map, bumpScale: 0.002 });
 
+  // Bright sun falls here, so the glaze must not be too white, or the drawing is lost.
+  m.tiles.color.set("#c2c2c2");
   dress(m.tiles, { bumpMap: surfaces.glaze(), bumpScale: 0.0015, roughness: 0.27 });
   dress(m.china, { map: laid(mottled("#35588a", "#28456f", 0.7, 10, 111)) });
   dress(m.brass, {
