@@ -1,9 +1,10 @@
 import {
-  MeshStandardMaterial, NeutralToneMapping, WebGPURenderer, type PerspectiveCamera,
+  MeshStandardMaterial, NeutralToneMapping, WebGPURenderer, type PerspectiveCamera, type Scene, type Texture,
 } from "three/webgpu";
 import { initUNetFromURL } from "oidn-webgpu";
 import weightsUrl from "oidn-weights/rt_hdr_alb_nrm.tza?url";
 import { OIDNDenoiser, WebGPUPathTracer } from "three-gpu-pathtracer/webgpu";
+import { loadCarpet } from "./carpet";
 import { createPhotoMaterials } from "./photo-materials";
 import { createRoom } from "./scene";
 import { exposureFor } from "./scale";
@@ -27,7 +28,7 @@ const BOUNCES = 10;
 /** Path traces the room, following light as it bounces between the surfaces. */
 export class PhotoView {
   private readonly wallpaper = new MeshStandardMaterial({ roughness: 0.9 });
-  private readonly scene = createRoom(this.wallpaper, createPhotoMaterials());
+  private readonly scene: Scene;
   private readonly tracer: WebGPUPathTracer;
   private frame = 0;
   private ready = false;
@@ -37,8 +38,10 @@ export class PhotoView {
   private constructor(
     private readonly canvas: HTMLCanvasElement,
     private readonly renderer: WebGPURenderer,
+    carpet: Texture | null,
     private readonly onProgress: (progress: PhotoProgress) => void,
   ) {
+    this.scene = createRoom(this.wallpaper, createPhotoMaterials(carpet), true);
     renderer.toneMapping = NeutralToneMapping;
     this.tracer = new WebGPUPathTracer(renderer);
     this.tracer.maxSamples = SAMPLES;
@@ -77,7 +80,7 @@ export class PhotoView {
     if (!(await navigator.gpu?.requestAdapter())) throw new Error("WebGPU is not available");
     const renderer = new WebGPURenderer({ canvas, antialias: false });
     await renderer.init();
-    const view = new PhotoView(canvas, renderer, onProgress);
+    const view = new PhotoView(canvas, renderer, await loadCarpet(), onProgress);
     renderer.onDeviceLost = () => {
       view.stop();
       onLost();

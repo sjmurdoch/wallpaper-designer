@@ -112,6 +112,15 @@ def test_room_without_webgl_says_so(page, site):
     expect(page.locator("#preview")).to_be_visible()
 
 
+def test_room_opens_without_the_carpet_picture(page, site):
+    blocked = []
+    page.route("**/holland-park-carpet*", lambda route: (blocked.append(1), route.abort()))
+    page.goto(site)
+    page.locator("#tile-note").filter(has_text="Saves").wait_for()
+    open_room(page)
+    assert blocked
+
+
 @pytest.mark.parametrize("width", [360, 720])
 def test_room_controls_fit(slow, app, width):
     app.set_viewport_size({"width": width, "height": 780})

@@ -6,7 +6,7 @@ import { smooth, type Builder } from "./build";
 import * as textures from "./textures";
 
 /** Set `photo` for true light levels, which path tracing needs. */
-export function createMaterials(photo = false) {
+export function createMaterials(carpet: Texture | null, photo = false) {
   const standard = (options: ConstructorParameters<typeof MeshStandardMaterial>[0]) =>
     new MeshStandardMaterial({ roughness: 0.7, ...options });
   const glowing = (color: string, strength: number, options = {}) => {
@@ -28,7 +28,8 @@ export function createMaterials(photo = false) {
     darkOak: standard({ map: textures.wood("#452b18", "#170c04", "#7a5432", 2), roughness: 0.5 }),
     ebonised: standard({ color: "#17120f", roughness: 0.35 }),
     floor: standard({ map: textures.floorboards(), roughness: 0.5 }),
-    rug: standard({ map: textures.rug(), roughness: 1 }),
+    rug: standard({ map: carpet, color: carpet ? "#fff" : "#5b2a22", roughness: 1 }),
+    rugEdge: standard({ color: "#6d2019", roughness: 1 }),
     tiles: standard({ map: textures.tiles(), roughness: 0.2 }),
     rush: standard({ map: textures.rush(), roughness: 0.9 }),
     velvet: standard({ map: halfMetre(textures.cloth("#7c3323", "#d08a5c", 4)), roughness: 0.95 }),
@@ -39,6 +40,9 @@ export function createMaterials(photo = false) {
     soot: standard({ color: "#0c0a09", roughness: 1 }),
     brass: standard({ color: "#c08f3f", roughness: 0.28, metalness: 0.95 }),
     china: standard({ color: "#35588a", roughness: 0.15 }),
+    // Unglazed blue and white stoneware. The blue matches the one in relief.ts.
+    jasper: standard({ color: "#6a83a6", roughness: 0.72 }),
+    biscuit: standard({ color: "#e2ded4", roughness: 0.72 }),
     cream: standard({ color: "#ece2c8", roughness: 0.4 }),
     lead: standard({ color: "#3c3d3d", roughness: 0.6, metalness: 0.4 }),
     leaf: standard({ color: "#33552f", roughness: 0.5, side: DoubleSide }),
@@ -50,7 +54,8 @@ export function createMaterials(photo = false) {
   } satisfies Record<string, MeshStandardMaterial>;
   // Things that only photos tell apart from the materials they are made of.
   return {
-    ...plain, jasper: plain.china, vase: plain.china, pot: plain.china, globe: plain.shade,
+    ...plain, pot: plain.jasper, vaseBody: plain.jasper, vaseTop: plain.jasper,
+    vaseFoot: plain.jasper, vasePlinth: plain.jasper, globe: plain.shade,
     dial: plain.cream, letter: plain.cream, pages: plain.cream,
   };
 }
@@ -179,25 +184,6 @@ export function books(b: Builder, m: Materials): void {
   }
 }
 
-export function vase(b: Builder, m: Materials, scale: number): void {
-  const at = (points: [number, number][]) =>
-    points.map(([r, y]): [number, number] => [r * scale, y * scale]);
-  if (m.vase !== m.jasper) {
-    // One smooth outline, evenly spaced so that the ornament keeps its shape.
-    const outline = new SplineCurve(at([
-      [0.05, 0], [0.06, 0.02], [0.1, 0.12], [0.095, 0.18], [0.085, 0.21],
-      [0.045, 0.25], [0.04, 0.29], [0.06, 0.32],
-    ]).map((point) => new Vector2(...point)));
-    b.turned(outline.getSpacedPoints(64).map(({ x, y }) => [x, y]), [0, 0, 0], m.vase, "wrapped", 64);
-    b.turned(at([[0.06, 0.32], [0.05, 0.32], [0.03, 0.28], [0, 0.27]]), [0, 0, 0], m.jasper, "metres", 64);
-    return;
-  }
-  b.turned(at([[0, 0], [0.05, 0], [0.06, 0.02], [0.1, 0.12], [0.095, 0.18]]), [0, 0, 0], m.china);
-  b.turned(at([[0.095, 0.18], [0.085, 0.21]]), [0, 0, 0], m.cream);
-  b.turned(at([[0.085, 0.21], [0.045, 0.25], [0.04, 0.29], [0.06, 0.32], [0.05, 0.32], [0.03, 0.28]]),
-    [0, 0, 0], m.china);
-}
-
 export function candlestick(b: Builder, m: Materials): void {
   const brass = (profile: [number, number][]) => b.turned(profile, [0, 0, 0], m.brass, "metres", 48);
   brass([[0.055, 0], [0.055, 0.008]]);
@@ -248,7 +234,7 @@ export function plant(b: Builder, m: Materials): void {
     [0, 0, 0], m.pot, "wrapped", 64,
   );
   b.turned([[0.16, 0.87], [0.145, 0.87], [0.13, 0.82]], [0, 0, 0], m.jasper, "metres", 64);
-  b.turned([[0.13, 0.82], [0, 0.82]], [0, 0, 0], m.pot === m.jasper ? m.jasper : m.soot);
+  b.turned([[0.13, 0.82], [0, 0.82]], [0, 0, 0], m.soot);
   const random = textures.seeded(17);
   for (let i = 0; i < 30; i++) {
     const length = 0.4 + random() * 0.32;

@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { smooth } from "../src/room/build";
+import { tiledSurround } from "../src/room/scale";
+import { sculpt } from "../src/room/sculpt";
+import { BODY, FOOT, shareAt, TOP } from "../src/room/urn";
 import { blurred, noise } from "../src/room/surfaces";
 
 const [width, height] = [64, 32];
@@ -59,5 +62,46 @@ describe("smooth", () => {
   it("has no sharp corners", () => {
     const angles = curve.slice(1).map(([r, y], i) => Math.atan2(y - curve[i][1], r - curve[i][0]));
     angles.slice(1).forEach((a, i) => expect(Math.abs(a - angles[i])).toBeLessThan(0.45));
+  });
+});
+
+describe("tiledSurround", () => {
+  it("never cuts a tile", () => {
+    const { tile, half, high, inner } = tiledSurround(0.95);
+    for (const length of [0.95, 2 * half, high, 0.95 - high, inner - half])
+      expect(length / tile).toBeCloseTo(Math.round(length / tile), 9);
+  });
+});
+
+describe("sculpt", () => {
+  it("makes a closed ball that faces outwards", () => {
+    const { attributes, index } = sculpt([[[0, 0, 0, 5], [0, 0, 0, 5]]], 1, 1);
+    const { position, normal } = attributes;
+    for (let i = 0; i < position.count; i++) {
+      const p = [position.getX(i), position.getY(i), position.getZ(i)];
+      expect(Math.abs(Math.hypot(...p) - 5)).toBeLessThan(0.3);
+      expect(p[0] * normal.getX(i) + p[1] * normal.getY(i) + p[2] * normal.getZ(i)).toBeGreaterThan(4);
+    }
+    // The volume, summed from the triangles, is positive only if they face outwards.
+    let volume = 0;
+    const at = (i: number) => [position.getX(index!.getX(i)), position.getY(index!.getX(i)), position.getZ(index!.getX(i))];
+    for (let i = 0; i < index!.count; i += 3) {
+      const [a, b, c] = [at(i), at(i + 1), at(i + 2)];
+      volume += (a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6;
+    }
+    expect(volume).toBeGreaterThan(480);
+    expect(volume).toBeLessThan(530);
+  });
+});
+
+describe("shareAt", () => {
+  it("rises from the foot to the top of each part of the vase", () => {
+    for (const outline of [FOOT, BODY, TOP]) {
+      const [low, high] = [outline[0][1], outline[outline.length - 1][1]];
+      const shares = [0, 0.25, 0.5, 0.75, 1].map((t) => shareAt(outline, low + (high - low) * t));
+      expect(shares[0]).toBe(0);
+      expect(shares[4]).toBeGreaterThan(0.85);
+      shares.slice(1).forEach((s, i) => expect(s).toBeGreaterThan(shares[i]));
+    }
   });
 });

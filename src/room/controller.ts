@@ -61,10 +61,12 @@ export class RoomController {
     this.state = "loading";
     this.options.onChange();
     try {
-      const { RoomView } = await import("./view");
+      const [{ RoomView }, carpet] = await Promise.all([
+        import("./view"), import("./carpet").then(({ loadCarpet }) => loadCarpet()),
+      ]);
       // Let the loading message appear before the page is busy.
       await new Promise((resolve) => setTimeout(resolve, 30));
-      this.view = new RoomView(this.options.canvas);
+      this.view = new RoomView(this.options.canvas, carpet);
       this.view.setLook(this.firstLook);
       this.benchmark(this.view);
       this.state = "ready";

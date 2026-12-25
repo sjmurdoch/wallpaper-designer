@@ -3,9 +3,11 @@ import {
   PointLight, RectAreaLight, Scene, SpotLight, type Material,
 } from "three";
 import { Builder, type Vec } from "./build";
+import { CARPET } from "./carpet";
 import * as furniture from "./furniture";
 import { tiledSurround } from "./scale";
 import { softShadow } from "./textures";
+import { urn } from "./urn";
 
 type Spot = readonly [number, number];
 
@@ -27,13 +29,12 @@ export const PAPER_CENTRE = {
 };
 
 /**
- * Build the room. With materials for a photo, only real light sources are used and the
- * room is closed behind the camera, because the light is traced as it bounces around.
+ * Build the room. For a photo, only real light sources are used and the room is closed
+ * behind the camera, because the light is traced as it bounces around.
  */
-export function createRoom(wallpaper: Material, photo?: furniture.Materials): Scene {
+export function createRoom(wallpaper: Material, m: furniture.Materials, photo = false): Scene {
   const scene = new Scene();
   scene.background = new Color("#2a2119");
-  const m = photo ?? furniture.createMaterials();
   const b = new Builder();
   walls(b, m, wallpaper);
   fireplace(b, m);
@@ -50,7 +51,7 @@ export function createRoom(wallpaper: Material, photo?: furniture.Materials): Sc
   b.at([1.55, 0, -1.0], 152, () => furniture.sussexChair(b, m));
   b.at([2.15, 0, 0.75], 0, () => {
     furniture.table(b, m);
-    b.at([0, 0.7, 0], 0, () => furniture.vase(b, m, 0.8));
+    b.at([0, 0.7, 0], 0, () => urn(b, m));
   });
   b.at([-1.95, 0, -1.95], 0, () => furniture.plant(b, m));
   if (photo) {
@@ -108,9 +109,9 @@ function walls(b: Builder, m: furniture.Materials, wallpaper: Material): void {
   for (let i = 0; i < position.count; i++) uv.setXY(i, position.getX(i) / 1.1, position.getZ(i) / 1.9);
   floor.translate((LEFT + RIGHT) / 2, 0, (FRONT + BACK) / 2);
   b.add(floor, m.floor);
-  b.box([3.1, 0.014, 2.05], [0, 0, 0.35], m.oak);
+  b.box([CARPET.width, 0.014, CARPET.depth], [0, 0, 0.35], m.rugEdge);
   b.add(
-    new PlaneGeometry(3.1, 2.05).rotateX(-Math.PI / 2).translate(0, 0.0155, 0.35),
+    new PlaneGeometry(CARPET.width, CARPET.depth).rotateX(-Math.PI / 2).translate(0, 0.0155, 0.35),
     m.rug,
   );
 
@@ -213,7 +214,7 @@ function fireplace(b: Builder, m: furniture.Materials): void {
   const depth = z + 0.13;
   b.at([0, shelf, depth], 0, () => furniture.mantelClock(b, m));
   for (const s of [-1, 1]) {
-    b.at([s * 0.62, shelf, depth], 0, () => furniture.vase(b, m, 0.85));
+    b.at([s * 0.62, shelf, depth], 0, () => urn(b, m));
     b.at([s * 0.36, shelf, depth], 0, () => furniture.candlestick(b, m));
   }
 

@@ -1,6 +1,9 @@
 import type { MeshStandardMaterial, Texture } from "three";
+import { CARPET } from "./carpet";
 import { createMaterials, type Materials } from "./furniture";
-import { clayBlue, jasperPot, jasperVase } from "./relief";
+import {
+  bodyRelief, footRelief, jasperPot, plinthRelief, topRelief, type Relief,
+} from "./relief";
 import * as surfaces from "./surfaces";
 
 type Finish = Partial<Pick<
@@ -26,20 +29,20 @@ function dress(material: MeshStandardMaterial, finish: Finish): void {
  * The room's materials as a photo shows them: true light levels, and surfaces
  * with their own texture, wear and relief. Relief is in metres.
  */
-export function createPhotoMaterials(): Materials {
-  const m = createMaterials(true);
+export function createPhotoMaterials(carpet: Texture | null): Materials {
+  const m = createMaterials(carpet, true);
   const { bumps, wear, mottled } = surfaces;
 
-  const vase = jasperVase();
-  const pot = jasperPot();
-  m.vase = m.china.clone();
-  m.pot = m.china.clone();
-  dress(m.vase, { map: vase.map, bumpMap: vase.height, bumpScale: 0.002, roughness: 0.72 });
-  dress(m.pot, { map: pot.map, bumpMap: pot.height, bumpScale: 0.0025, roughness: 0.72 });
-
-  m.jasper = m.china.clone();
-  m.jasper.color.set(clayBlue);
-  m.jasper.roughness = 0.72;
+  const jasper = ({ map, height }: Relief, depth: number) => {
+    const material = m.jasper.clone();
+    dress(material, { map, bumpMap: height, bumpScale: depth });
+    return material;
+  };
+  m.pot = jasper(jasperPot(), 0.0025);
+  m.vaseBody = jasper(bodyRelief(), 0.0036);
+  m.vaseTop = jasper(topRelief(), 0.0026);
+  m.vaseFoot = jasper(footRelief(), 0.0018);
+  m.vasePlinth = jasper(plinthRelief(), 0.0015);
 
   const oak = surfaces.oak("#76502e", "#2e1a0a", "#b98b57", 1);
   const darkOak = surfaces.oak("#452b18", "#170c04", "#7a5432", 2);
@@ -60,7 +63,7 @@ export function createPhotoMaterials(): Materials {
   });
 
   const pile = bumps(128, 2, 110);
-  pile.repeat.set(3.1 / surfaces.PATCH, 2.05 / surfaces.PATCH);
+  pile.repeat.set(CARPET.width / surfaces.PATCH, CARPET.depth / surfaces.PATCH);
   dress(m.rug, { bumpMap: pile, bumpScale: 0.004 });
   dress(m.rush, { bumpMap: m.rush.map, bumpScale: 0.006 });
   dress(m.velvet, { bumpMap: m.velvet.map, bumpScale: 0.002 });
