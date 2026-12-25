@@ -4,8 +4,9 @@ import { blurred, fromPixels, noise } from "./surfaces";
 
 /*
  * Jasperware: unglazed coloured stoneware with white figures applied in low
- * relief, as Wedgwood made it. The ornament is drawn once, in greys for height,
- * and both the colours and the relief come from that drawing.
+ * relief, as Wedgwood made it. The ornament is drawn in greys for height. White
+ * is kept for figures, beads and a few leaves. Mouldings, flutes and patterned
+ * bands are raised in the blue clay itself, as on the V&A's vase 2416&A-1901.
  */
 
 export interface Relief {
@@ -14,6 +15,9 @@ export interface Relief {
 }
 
 type Ctx = CanvasRenderingContext2D;
+
+const BLUE = [104, 137, 182];
+const WHITE = [243, 240, 230];
 
 const RAISED = "#fff";
 const GROOVE = "#808080";
@@ -174,78 +178,85 @@ function dancer(ctx: Ctx, x: number, y: number, h: number, pose: number): void {
   ctx.restore();
 }
 
-/** Turn a drawing in greys into coloured clay and a softly rounded relief. */
-function fired(width: number, height: number, ground: string, draw: (ctx: Ctx) => void): Relief {
+/** A rounded lobe, one of a row that runs around a pot. */
+function lobe(ctx: Ctx, x: number, y: number, w: number, h: number): void {
+  for (let i = 0; i < 8; i++) {
+    const inset = 1 - i / 8;
+    const level = Math.round(255 * Math.sqrt(1 - inset * inset * 0.95));
+    ctx.fillStyle = `rgb(${level}, ${level}, ${level})`;
+    ctx.beginPath();
+    ctx.ellipse(x, y, (w / 2) * inset, (h / 2) * (0.6 + 0.4 * inset), 0, 0, 7);
+    ctx.fill();
+  }
+}
+
+/** Heights from 0 to 1, from a drawing in greys. */
+function heights(width: number, height: number, draw: (ctx: Ctx) => void): Float32Array {
   const canvas = createCanvas(width, height);
   const ctx = context(canvas);
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, width, height);
   draw(ctx);
   const pixels = ctx.getImageData(0, 0, width, height).data;
-  const drawn = Float32Array.from({ length: width * height }, (_, i) => pixels[i * 4] / 255);
+  return Float32Array.from({ length: width * height }, (_, i) => pixels[i * 4] / 255);
+}
+
+/** Turn drawings of the white and the blue ornament into coloured clay and a soft relief. */
+function fired(
+  width: number, height: number, white: (ctx: Ctx) => void, blue: (ctx: Ctx) => void,
+): Relief {
+  const drawn = heights(width, height, white);
+  const moulded = blurred(heights(width, height, blue), width, height, 2);
   const [fine, broad] = [blurred(drawn, width, height, 1), blurred(drawn, width, height, 5)];
   const clay = noise(width, height, 64, 3, 71);
-  const base = [1, 3, 5].map((i) => parseInt(ground.slice(i, i + 2), 16));
-  const white = [243, 240, 230];
   return {
     // Thin parts of the white let a little of the colour through.
     map: fromPixels(width, height, (i, out) => {
       const cover = Math.min(1, fine[i] * 1.6) * (0.78 + 0.22 * broad[i]);
       const shade = 0.96 + 0.08 * clay[i];
-      for (let c = 0; c < 3; c++) out[c] = (base[c] + (white[c] - base[c]) * cover) * shade;
+      for (let c = 0; c < 3; c++) out[c] = (BLUE[c] + (WHITE[c] - BLUE[c]) * cover) * shade;
     }),
     height: fromPixels(width, height, (i, out) => {
-      out.fill(255 * (0.05 * clay[i] + 0.4 * fine[i] + 0.5 * broad[i]));
+      out.fill(255 * Math.min(1, 0.05 * clay[i] + 0.4 * fine[i] + 0.5 * broad[i] + 0.55 * moulded[i]));
     }, false),
   };
 }
 
-const BLUE = "#6f8fb8";
-
-/** For a vase, from foot to lip: leaves, the Dancing Hours, a key pattern and flutes. */
-export const jasperVase = (): Relief =>
-  fired(2048, 1024, BLUE, (ctx) => {
-    const w = 2048;
-    const y = (share: number) => 1024 * (1 - share);
-    band(ctx, w, y(0.015), 30);
-    beads(ctx, w, y(0.075), 64, 9);
-    around(w, 16, (x) => acanthus(ctx, x + 64, y(0.115), 50, 140));
-    around(w, 16, (x) => acanthus(ctx, x, y(0.115), 88, 205));
-    band(ctx, w, y(0.335), 7);
-    around(w, 8, (x, i) => dancer(ctx, x, y(0.35), 222, i));
-    band(ctx, w, y(0.582), 6);
-    greekKey(ctx, w, y(0.618), 44);
-    band(ctx, w, y(0.654), 6);
-    around(w, 24, (x) => acanthus(ctx, x, y(0.67), 62, 88));
-    around(w, 20, (x) => {
-      ctx.fillStyle = RAISED;
-      ctx.beginPath();
-      ctx.ellipse(x, y(0.85), 24, 50, 0, 0, 7);
-      ctx.fill();
-    });
-    beads(ctx, w, y(0.93), 40, 12);
-    band(ctx, w, y(0.985), 44);
+/** For a vase, from foot to lip: separate leaves, the Dancing Hours, a lobed shoulder and a fluted neck. */
+export const jasperVase = (): Relief => {
+  const w = 2048;
+  const y = (share: number) => 1024 * (1 - share);
+  return fired(w, 1024, (ctx) => {
+    around(w, 12, (x) => acanthus(ctx, x, y(0.085), 62, 128));
+    band(ctx, w, y(0.335), 6);
+    around(w, 6, (x, i) => dancer(ctx, x, y(0.35), 222, i));
+    beads(ctx, w, y(0.61), 56, 7);
+    beads(ctx, w, y(0.8), 30, 9);
+  }, (ctx) => {
+    for (const [share, thick] of [[0.02, 34], [0.07, 8], [0.24, 7], [0.315, 7], [0.585, 9], [0.635, 9], [0.775, 7], [0.825, 7], [0.975, 40]])
+      band(ctx, w, y(share), thick);
+    greekKey(ctx, w, y(0.2775), 48);
+    around(w, 26, (x) => lobe(ctx, x, y(0.705), 70, 118));
+    around(w, 24, (x) => lobe(ctx, x, y(0.89), 60, 100));
   });
+};
 
-/** For a plant pot: festoons caught up by ribbons, over a border of leaves. */
-export const jasperPot = (): Relief =>
-  fired(2048, 512, BLUE, (ctx) => {
-    const w = 2048;
-    around(w, 32, (x) => acanthus(ctx, x, 492, 58, 96));
-    band(ctx, w, 500, 24);
-    band(ctx, w, 378, 6);
-    around(w, 8, (x) => {
-      swag(ctx, x - 112, x + 112, 205, 105);
-      bow(ctx, x + 128, 190, 27);
-      ctx.fillStyle = RAISED;
-      for (let k = 0; k < 8; k++) {
-        const a = (k * Math.PI) / 4;
-        ctx.beginPath();
-        ctx.ellipse(x + Math.cos(a) * 21, 200 + Math.sin(a) * 21, 15, 8, a, 0, 7);
-        ctx.fill();
-      }
+/** For a plant pot: festoons caught up by ribbons, on plain blue between moulded borders. */
+export const jasperPot = (): Relief => {
+  const w = 2048;
+  return fired(w, 512, (ctx) => {
+    around(w, 6, (x) => {
+      swag(ctx, x - 140, x + 140, 200, 105);
+      bow(ctx, x + w / 12, 186, 25);
     });
-    band(ctx, w, 128, 6);
-    greekKey(ctx, w, 92, 46);
-    band(ctx, w, 28, 56);
+    beads(ctx, w, 128, 64, 7);
+  }, (ctx) => {
+    band(ctx, w, 24, 48);
+    greekKey(ctx, w, 84, 44);
+    for (const y of [112, 144, 386]) band(ctx, w, y, 7);
+    around(w, 30, (x) => lobe(ctx, x, 440, 64, 92));
+    band(ctx, w, 502, 20);
   });
+};
+
+export const clayBlue = `rgb(${BLUE.join(", ")})`;

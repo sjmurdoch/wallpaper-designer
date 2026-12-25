@@ -1,6 +1,6 @@
 import type { MeshStandardMaterial, Texture } from "three";
 import { createMaterials, type Materials } from "./furniture";
-import { jasperPot, jasperVase } from "./relief";
+import { clayBlue, jasperPot, jasperVase } from "./relief";
 import * as surfaces from "./surfaces";
 
 type Finish = Partial<Pick<
@@ -36,6 +36,10 @@ export function createPhotoMaterials(): Materials {
   m.pot = m.china.clone();
   dress(m.vase, { map: vase.map, bumpMap: vase.height, bumpScale: 0.002, roughness: 0.72 });
   dress(m.pot, { map: pot.map, bumpMap: pot.height, bumpScale: 0.0025, roughness: 0.72 });
+
+  m.jasper = m.china.clone();
+  m.jasper.color.set(clayBlue);
+  m.jasper.roughness = 0.72;
 
   const oak = surfaces.oak("#76502e", "#2e1a0a", "#b98b57", 1);
   const darkOak = surfaces.oak("#452b18", "#170c04", "#7a5432", 2);

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { smooth } from "../src/room/build";
 import { blurred, noise } from "../src/room/surfaces";
 
 const [width, height] = [64, 32];
@@ -37,5 +38,26 @@ describe("blurred", () => {
     expect(result[16 * width + 1]).toBeCloseTo(result[16 * width + width - 1]);
     expect(result[16 * width + 1]).toBeGreaterThan(0);
     expect(result.reduce((sum, v) => sum + v, 0)).toBeCloseTo(1, 4);
+  });
+});
+
+describe("smooth", () => {
+  const outline: [number, number][] = [[0.055, 0], [0.048, 0.006], [0.012, 0.05], [0.022, 0.09], [0.03, 0.2]];
+  const curve = smooth(outline);
+
+  it("keeps the ends and stays within the outline", () => {
+    expect(curve[0][0]).toBeCloseTo(0.055);
+    expect(curve[curve.length - 1][1]).toBeCloseTo(0.2);
+    for (const [r, y] of curve) {
+      expect(r).toBeGreaterThan(0.01);
+      expect(r).toBeLessThan(0.0555);
+      expect(y).toBeGreaterThan(-0.0005);
+      expect(y).toBeLessThan(0.2005);
+    }
+  });
+
+  it("has no sharp corners", () => {
+    const angles = curve.slice(1).map(([r, y], i) => Math.atan2(y - curve[i][1], r - curve[i][0]));
+    angles.slice(1).forEach((a, i) => expect(Math.abs(a - angles[i])).toBeLessThan(0.45));
   });
 });

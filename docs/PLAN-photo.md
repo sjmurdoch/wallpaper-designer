@@ -9,5 +9,5 @@
 - The exposure is set from the average lightness of the wallpaper, because pale paper brightens the whole room and would otherwise wash out.
 - A finished or unfinished photo is kept until the view or the design really changes. A click or a change of window size does not discard it.
 - Photos have their own surfaces (`photo-materials.ts`): quarter-sawn oak, brushed paint, trowelled plaster, woven cloth, tarnished brass, glazed tiles, veined leaves, glowing coals, a clock dial and a handwritten letter. Everything is drawn in code, so there is nothing to download.
-- The vases and plant pot are jasperware (`relief.ts`). The ornament is drawn once in greys, and both the white clay and its relief come from that drawing.
+- The vases and plant pot are jasperware (`relief.ts`). The ornament is drawn in greys, which give both its colour and its relief. Most of the surface is blue: white is kept for figures, beads, garlands and a few leaves, while flutes, mouldings and patterned bands are raised in blue. This follows the [V&A's vase of about 1790](https://collections.vam.ac.uk/item/O148583/vase-josiah-wedgwood-and/).
 - The quick view keeps its plain materials, so that it stays fast.

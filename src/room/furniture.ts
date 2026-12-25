@@ -2,7 +2,7 @@ import {
   CircleGeometry, DoubleSide, LatheGeometry, Matrix4, MeshStandardMaterial, PlaneGeometry, SplineCurve, Vector2,
   type Material, type Texture,
 } from "three";
-import type { Builder } from "./build";
+import { smooth, type Builder } from "./build";
 import * as textures from "./textures";
 
 /** Set `photo` for true light levels, which path tracing needs. */
@@ -50,7 +50,7 @@ export function createMaterials(photo = false) {
   } satisfies Record<string, MeshStandardMaterial>;
   // Things that only photos tell apart from the materials they are made of.
   return {
-    ...plain, vase: plain.china, pot: plain.china, globe: plain.shade,
+    ...plain, jasper: plain.china, vase: plain.china, pot: plain.china, globe: plain.shade,
     dial: plain.cream, letter: plain.cream, pages: plain.cream,
   };
 }
@@ -155,16 +155,16 @@ export function writingThings(b: Builder, m: Materials): void {
 }
 
 export function oilLamp(b: Builder, m: Materials): void {
+  const brass = (profile: [number, number][]) => b.turned(profile, [0, 0, 0], m.brass, "metres", 64);
+  brass([[0.085, 0], [0.085, 0.012]]);
+  brass(smooth([[0.085, 0.012], [0.075, 0.02], [0.04, 0.04], [0.02, 0.08], [0.028, 0.12], [0.07, 0.155],
+    [0.082, 0.185], [0.07, 0.22], [0.04, 0.243], [0.03, 0.256], [0.034, 0.28]], 72));
+  brass([[0.034, 0.28], [0, 0.28]]);
   b.turned(
-    [[0.085, 0], [0.085, 0.015], [0.04, 0.04], [0.02, 0.08], [0.028, 0.12], [0.075, 0.16],
-      [0.08, 0.2], [0.05, 0.24], [0.03, 0.25], [0.034, 0.28], [0, 0.28]],
-    [0, 0, 0], m.brass,
+    smooth([[0.05, 0.28], [0.092, 0.305], [0.115, 0.36], [0.095, 0.415], [0.058, 0.443], [0.05, 0.46]]),
+    [0, 0, 0], m.globe, "wrapped", 64,
   );
-  b.turned(
-    [[0.05, 0.28], [0.1, 0.31], [0.115, 0.36], [0.1, 0.41], [0.055, 0.445], [0.05, 0.46]],
-    [0, 0, 0], m.globe, "wrapped",
-  );
-  b.turned([[0.022, 0.44], [0.02, 0.56]], [0, 0, 0], m.shade);
+  b.turned(smooth([[0.022, 0.44], [0.025, 0.475], [0.02, 0.51], [0.02, 0.56]], 24), [0, 0, 0], m.shade, "metres", 48);
 }
 
 export function books(b: Builder, m: Materials): void {
@@ -182,14 +182,14 @@ export function books(b: Builder, m: Materials): void {
 export function vase(b: Builder, m: Materials, scale: number): void {
   const at = (points: [number, number][]) =>
     points.map(([r, y]): [number, number] => [r * scale, y * scale]);
-  if (m.vase !== m.china) {
+  if (m.vase !== m.jasper) {
     // One smooth outline, evenly spaced so that the ornament keeps its shape.
     const outline = new SplineCurve(at([
       [0.05, 0], [0.06, 0.02], [0.1, 0.12], [0.095, 0.18], [0.085, 0.21],
       [0.045, 0.25], [0.04, 0.29], [0.06, 0.32],
     ]).map((point) => new Vector2(...point)));
     b.turned(outline.getSpacedPoints(64).map(({ x, y }) => [x, y]), [0, 0, 0], m.vase, "wrapped", 64);
-    b.turned(at([[0.06, 0.32], [0.05, 0.32], [0.03, 0.28], [0, 0.27]]), [0, 0, 0], m.cream);
+    b.turned(at([[0.06, 0.32], [0.05, 0.32], [0.03, 0.28], [0, 0.27]]), [0, 0, 0], m.jasper, "metres", 64);
     return;
   }
   b.turned(at([[0, 0], [0.05, 0], [0.06, 0.02], [0.1, 0.12], [0.095, 0.18]]), [0, 0, 0], m.china);
@@ -199,12 +199,14 @@ export function vase(b: Builder, m: Materials, scale: number): void {
 }
 
 export function candlestick(b: Builder, m: Materials): void {
-  b.turned(
-    [[0.055, 0], [0.055, 0.01], [0.02, 0.03], [0.012, 0.06], [0.022, 0.09], [0.012, 0.13],
-      [0.014, 0.2], [0.03, 0.215], [0, 0.215]],
-    [0, 0, 0], m.brass,
-  );
-  b.rod([0, 0.21, 0], [0, 0.37, 0], 0.011, m.cream);
+  const brass = (profile: [number, number][]) => b.turned(profile, [0, 0, 0], m.brass, "metres", 48);
+  brass([[0.055, 0], [0.055, 0.008]]);
+  brass(smooth([[0.055, 0.008], [0.048, 0.014], [0.02, 0.03], [0.012, 0.06], [0.022, 0.09], [0.012, 0.13],
+    [0.014, 0.195], [0.03, 0.213]], 64));
+  brass([[0.03, 0.213], [0.03, 0.216], [0, 0.216]]);
+  b.turned([[0.011, 0.21], [0.011, 0.368]], [0, 0, 0], m.cream, "metres", 32);
+  b.turned(smooth([[0.011, 0.368], [0.008, 0.372], [0, 0.373]], 8), [0, 0, 0], m.cream, "metres", 32);
+  b.rod([0, 0.372, 0], [0.001, 0.381, 0], 0.0012, m.soot);
 }
 
 export function mantelClock(b: Builder, m: Materials): void {
@@ -242,11 +244,11 @@ export function plant(b: Builder, m: Materials): void {
     for (const z of [-0.13, 0.13]) b.box([0.032, 0.6, 0.032], [x, 0, z], m.darkOak);
   b.box([0.26, 0.022, 0.26], [0, 0.18, 0], m.darkOak);
   b.turned(
-    [[0.08, 0.63], [0.1, 0.65], [0.15, 0.76], [0.145, 0.84], [0.16, 0.87]],
+    smooth([[0.08, 0.63], [0.105, 0.65], [0.147, 0.74], [0.15, 0.8], [0.146, 0.84], [0.16, 0.87]]),
     [0, 0, 0], m.pot, "wrapped", 64,
   );
-  b.turned([[0.16, 0.87], [0.145, 0.87], [0.13, 0.82]], [0, 0, 0], m.pot === m.china ? m.china : m.cream);
-  b.turned([[0.13, 0.82], [0, 0.82]], [0, 0, 0], m.pot === m.china ? m.china : m.soot);
+  b.turned([[0.16, 0.87], [0.145, 0.87], [0.13, 0.82]], [0, 0, 0], m.jasper, "metres", 64);
+  b.turned([[0.13, 0.82], [0, 0.82]], [0, 0, 0], m.pot === m.jasper ? m.jasper : m.soot);
   const random = textures.seeded(17);
   for (let i = 0; i < 30; i++) {
     const length = 0.4 + random() * 0.32;

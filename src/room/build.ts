@@ -1,5 +1,5 @@
 import {
-  BufferGeometry, CylinderGeometry, Euler, Float32BufferAttribute, Group,
+  BufferGeometry, CatmullRomCurve3, CylinderGeometry, Euler, Float32BufferAttribute, Group,
   LatheGeometry, Matrix4, Mesh, Quaternion, SphereGeometry, Vector2, Vector3, type Material,
 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
@@ -131,6 +131,13 @@ function place(height: number, base: Vec, rotation: Vec): Matrix4 {
 function bevelled(size: Vec): BufferGeometry {
   const radius = Math.min(0.004, Math.min(...size) * 0.3);
   return new RoundedBoxGeometry(...size, 2, radius);
+}
+
+/** Round off a [radius, height] outline into a flowing curve through the same points. */
+export function smooth(profile: [number, number][], steps = 48): [number, number][] {
+  // This kind of curve does not overshoot where points are close together.
+  const curve = new CatmullRomCurve3(profile.map(([r, y]) => new Vector3(r, y, 0)), false, "centripetal");
+  return curve.getSpacedPoints(steps).map(({ x, y }) => [Math.max(0, x), y]);
 }
 
 /**
