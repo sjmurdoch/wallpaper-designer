@@ -3,6 +3,7 @@
 import functools
 import http.server
 import shutil
+import sys
 import threading
 from pathlib import Path
 
@@ -41,10 +42,15 @@ def webgpu_app(browser_type, site):
 
     The slimmer headless shell that other tests use cannot draw WebGPU to a canvas.
     """
-    browser = browser_type.launch(
-        channel="chromium",
-        args=["--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader"],
-    )
+    args = ["--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader"]
+    if sys.platform == "linux":
+        # Without a graphics card, Chromium's graphics process crashes when it draws
+        # WebGPU to a canvas, unless everything else goes through software Vulkan too.
+        args += [
+            "--enable-features=Vulkan", "--use-vulkan=swiftshader",
+            "--use-angle=swiftshader", "--disable-vulkan-surface",
+        ]
+    browser = browser_type.launch(channel="chromium", args=args)
     page = browser.new_page(viewport={"width": 700, "height": 600})
     yield from open_app(page, site)
     browser.close()
