@@ -55,7 +55,8 @@ export function createMaterials(carpet: Texture | null, photo = false) {
   // Things that only photos tell apart from the materials they are made of.
   return {
     ...plain, pot: plain.jasper, vaseBody: plain.jasper, vaseTop: plain.jasper,
-    vaseFoot: plain.jasper, vasePlinth: plain.jasper, globe: plain.shade,
+    vaseFoot: plain.jasper, vasePlinth: plain.jasper, hoursBody: plain.jasper,
+    hoursTop: plain.jasper, hoursFoot: plain.jasper, hoursPlinth: plain.jasper, globe: plain.shade,
     dial: plain.cream, letter: plain.cream, pages: plain.cream,
   };
 }

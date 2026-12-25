@@ -4,6 +4,9 @@ import { createMaterials, type Materials } from "./furniture";
 import {
   bodyRelief, footRelief, jasperPot, plinthRelief, topRelief, type Relief,
 } from "./relief";
+import {
+  hoursBodyRelief, hoursFootRelief, hoursPlinthRelief, hoursTopRelief,
+} from "./hours-relief";
 import * as surfaces from "./surfaces";
 
 type Finish = Partial<Pick<
@@ -43,6 +46,10 @@ export function createPhotoMaterials(carpet: Texture | null): Materials {
   m.vaseTop = jasper(topRelief(), 0.0026);
   m.vaseFoot = jasper(footRelief(), 0.0018);
   m.vasePlinth = jasper(plinthRelief(), 0.0015);
+  m.hoursBody = jasper(hoursBodyRelief(), 0.0024);
+  m.hoursTop = jasper(hoursTopRelief(), 0.0016);
+  m.hoursFoot = jasper(hoursFootRelief(), 0.0012);
+  m.hoursPlinth = jasper(hoursPlinthRelief(), 0.0012);
 
   const oak = surfaces.oak("#76502e", "#2e1a0a", "#b98b57", 1);
   const darkOak = surfaces.oak("#452b18", "#170c04", "#7a5432", 2);

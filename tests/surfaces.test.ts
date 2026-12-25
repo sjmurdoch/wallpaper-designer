@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { HOURS_BODY, HOURS_FOOT, HOURS_TOP } from "../src/room/hours";
 import { smooth } from "../src/room/build";
 import { tiledSurround } from "../src/room/scale";
 import { sculpt } from "../src/room/sculpt";
@@ -103,5 +104,15 @@ describe("shareAt", () => {
       expect(shares[4]).toBeGreaterThan(0.85);
       shares.slice(1).forEach((s, i) => expect(s).toBeGreaterThan(shares[i]));
     }
+  });
+});
+
+describe("the Dancing Hours vase", () => {
+  it("rises without a gap from the plinth to a 20 cm rim", () => {
+    const parts = [HOURS_FOOT, HOURS_BODY, HOURS_TOP];
+    const heights = parts.flat().map(([, y]) => y);
+    for (let i = 1; i < heights.length; i++) expect(heights[i]).toBeGreaterThanOrEqual(heights[i - 1]);
+    for (let i = 1; i < parts.length; i++) expect(parts[i][0][1] - parts[i - 1].at(-1)![1]).toBeLessThan(1.001);
+    expect(heights.at(-1)).toBe(832);
   });
 });

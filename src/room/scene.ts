@@ -5,6 +5,7 @@ import {
 import { Builder, type Vec } from "./build";
 import { CARPET } from "./carpet";
 import * as furniture from "./furniture";
+import { hoursVase } from "./hours";
 import { tiledSurround } from "./scale";
 import { softShadow } from "./textures";
 import { urn } from "./urn";
@@ -214,7 +215,7 @@ function fireplace(b: Builder, m: furniture.Materials): void {
   const depth = z + 0.13;
   b.at([0, shelf, depth], 0, () => furniture.mantelClock(b, m));
   for (const s of [-1, 1]) {
-    b.at([s * 0.62, shelf, depth], 0, () => urn(b, m));
+    b.at([s * 0.62, shelf, depth], 0, () => hoursVase(b, m));
     b.at([s * 0.36, shelf, depth], 0, () => furniture.candlestick(b, m));
   }
 

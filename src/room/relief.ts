@@ -26,11 +26,11 @@ const RAISED = "#fff";
 const GROOVE = "#808080";
 
 /** Draw at each of `count` places around the pot, and again across the join. */
-function around(width: number, count: number, draw: (x: number, i: number) => void): void {
+export function around(width: number, count: number, draw: (x: number, i: number) => void): void {
   for (let i = -1; i <= count; i++) draw(((i + 0.5) * width) / count, (i + count) % count);
 }
 
-function band(ctx: Ctx, width: number, y: number, thick: number): void {
+export function band(ctx: Ctx, width: number, y: number, thick: number): void {
   ctx.fillStyle = RAISED;
   ctx.fillRect(0, y - thick / 2, width, thick);
 }
@@ -45,7 +45,7 @@ function beads(ctx: Ctx, width: number, y: number, count: number, r: number): vo
 }
 
 /** An acanthus leaf standing on y, with lobed edges and grooved veins. */
-function acanthus(ctx: Ctx, x: number, y: number, w: number, h: number): void {
+export function acanthus(ctx: Ctx, x: number, y: number, w: number, h: number): void {
   ctx.save();
   ctx.translate(x, y);
   ctx.fillStyle = RAISED;
@@ -140,7 +140,7 @@ function heights(width: number, height: number, draw: (ctx: Ctx) => void): Float
 }
 
 /** Turn drawings of the white and the blue ornament into coloured clay and a soft relief. */
-function fired(
+export function fired(
   width: number, height: number, white: (ctx: Ctx) => void, blue: (ctx: Ctx) => void,
 ): Relief {
   const drawn = heights(width, height, white);

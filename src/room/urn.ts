@@ -13,7 +13,7 @@ import { sculpt, type Limb } from "./sculpt";
  */
 export const UNIT = 0.413 / 1037;
 
-type Outline = [number, number][];
+export type Outline = [number, number][];
 
 export const FOOT: Outline = [
   [99, 78], [99, 100], [94, 103],
@@ -51,12 +51,14 @@ export function shareAt(outline: Outline, height: number): number {
 }
 
 /** Square, with sides that may slope, and the texture once across each side. */
-function block(b: Builder, m: Material, low: number, high: number, wide: number, narrow: number): void {
+export function block(
+  b: Builder, m: Material, low: number, high: number, wide: number, narrow: number, unit = UNIT,
+): void {
   const [p, n, t]: number[][] = [[], [], []];
   const quad = (corners: number[][], normal: number[]) => {
     const uv = [[0, 0], [1, 0], [1, 1], [0, 1]];
     for (const i of [0, 1, 2, 0, 2, 3]) {
-      p.push(...corners[i].map((v) => v * UNIT));
+      p.push(...corners[i].map((v) => v * unit));
       n.push(...normal);
       t.push(...uv[i]);
     }
@@ -76,7 +78,7 @@ function block(b: Builder, m: Material, low: number, high: number, wide: number,
 }
 
 /** A strap in the plane of the handles, through [x, y, half its thickness] points. */
-function strap(points: readonly (readonly [number, number, number])[], depth: number): BufferGeometry {
+export function strap(points: readonly (readonly [number, number, number])[], depth: number): BufferGeometry {
   const steps = points.length * 10;
   const sides = 14;
   const line = new CatmullRomCurve3(points.map(([x, y]) => new Vector3(x, y, 0)), false, "centripetal");

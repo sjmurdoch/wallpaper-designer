@@ -272,3 +272,90 @@ export const MUSES: readonly (readonly [degrees: number, muse: Muse])[] = [
     },
   }],
 ];
+
+/** One of the Hours: which way she looks, which way her skirt swings, and her dress. */
+export interface Hour {
+  faces: -1 | 0 | 1;
+  swings: -1 | 1;
+  /** A short overdress, a scarf blown out over one arm, or a plain gown. */
+  dress: "tunic" | "scarf" | "gown";
+  /** Hair loose on the wind. */
+  loose?: boolean;
+}
+
+/** A dancing figure whose hands reach `reach` to either side, where they meet the next. */
+export function dancer(ctx: Ctx, { faces, swings, dress, loose }: Hour, reach: number): void {
+  ctx.lineCap = ctx.lineJoin = "round";
+  // She leans away from her swinging skirt; only her hands stay in line with the others.
+  const lean = -0.075 * swings;
+  ctx.save();
+  ctx.transform(1, 0, lean, 1, 0, 0);
+  ctx.save();
+  ctx.scale(swings, 1);
+  // One foot takes her weight and the other is kicked back.
+  oval(ctx, -0.07, 0.014, 0.036, 0.014);
+  rod(ctx, [[0.16, 0.11], [0.23, 0.085], [0.25, 0.05]], 0.022);
+  if (dress === "scarf") {
+    shape(ctx, [[0.05, 0.82], [0.14, 0.84], [0.25, 0.73], [0.32, 0.7], [0.3, 0.6], [0.24, 0.62], [0.17, 0.7], [0.06, 0.74]], BODY);
+    for (const d of [0, 0.035]) groove(ctx, [[0.09, 0.8 - d], [0.18, 0.77 - d], [0.29, 0.67 - d]], 0.008);
+  }
+  shape(ctx, [
+    [-0.055, 0.66], [0.055, 0.66], [0.088, 0.52], [0.105, 0.38], [0.15, 0.26], [0.235, 0.17], [0.245, 0.085],
+    [0.18, 0.075], [0.13, 0.03], [0.05, 0.045], [0, 0.015], [-0.07, 0.035], [-0.115, 0.02], [-0.1, 0.13], [-0.085, 0.32], [-0.09, 0.5],
+  ], BODY);
+  // The leg shows through the thin cloth, and the folds stream away from it.
+  shape(ctx, [[-0.055, 0.55], [0.005, 0.54], [-0.005, 0.34], [-0.045, 0.14], [-0.08, 0.13], [-0.07, 0.34]], HIGH);
+  for (let i = 0; i < 9; i++) {
+    const t = i / 8;
+    groove(ctx, [
+      [-0.02 + t * 0.07, 0.56], [0.005 + t * 0.09, 0.36], [-0.01 + t * 0.14, 0.2], [-0.05 + t * 0.27, 0.045 + t * 0.07],
+    ], i % 2 ? 0.007 : 0.011);
+  }
+  shape(ctx, [[-0.075, 0.825], [0.075, 0.825], [0.082, 0.74], [0.056, 0.65], [-0.056, 0.65], [-0.082, 0.74]], HIGH);
+  for (const s of [-1, 1]) {
+    oval(ctx, s * 0.034, 0.742, 0.029, 0.027);
+    groove(ctx, [[s * 0.065, 0.81], [s * 0.05, 0.775], [0, 0.755]], 0.007);
+  }
+  rod(ctx, [[-0.055, 0.668], [0, 0.66], [0.055, 0.668]], 0.012);
+  if (dress === "tunic") {
+    shape(ctx, [
+      [-0.06, 0.66], [0.06, 0.66], [0.11, 0.55], [0.19, 0.44], [0.17, 0.39], [0.12, 0.41], [0.07, 0.36], [0.01, 0.39],
+      [-0.05, 0.35], [-0.1, 0.385], [-0.14, 0.4], [-0.1, 0.54],
+    ], HIGH);
+    for (const t of [-0.8, -0.45, -0.1, 0.25, 0.6, 0.9])
+      groove(ctx, [[t * 0.045, 0.63], [t * 0.08 + 0.005, 0.5], [t * 0.125 + 0.02, 0.4]], 0.009);
+  }
+  ctx.restore();
+
+  for (const s of [-1, 1]) {
+    const hand = s * reach - lean * 0.5;
+    const elbow = s * 0.18 + (hand - s * reach) * 0.4;
+    const bend = 0.625 + s * swings * 0.025;
+    rod(ctx, [[s * 0.066, 0.8], [s * 0.115, 0.745], [elbow, bend]], 0.036);
+    rod(ctx, [[elbow, bend], [(elbow + hand) / 2, (bend + 0.5) / 2 - 0.008], [hand, 0.5]], 0.027);
+    oval(ctx, hand, 0.495, 0.018, 0.015);
+    // A short sleeve, open at the hem.
+    shape(ctx, [[s * 0.04, 0.83], [s * 0.095, 0.805], [s * 0.145, 0.735], [s * 0.105, 0.705], [s * 0.07, 0.745]], BODY);
+    groove(ctx, [[s * 0.075, 0.8], [s * 0.12, 0.725]], 0.006);
+  }
+  if (loose) {
+    const back = faces ? [-faces] : [-1, 1];
+    for (const s of back)
+      for (const [y, long] of [[0.95, 0.11], [0.93, 0.13], [0.91, 0.1]])
+        rod(ctx, [[s * 0.03, y], [s * 0.07, y + 0.012], [s * long, y - 0.012]], 0.015, BODY);
+  }
+  head(ctx, faces * 0.012, 0.93, faces);
+  ctx.restore();
+}
+
+/** The eight Dancing Hours, after the frieze that Wedgwood issued. */
+export const HOURS: readonly Hour[] = [
+  { faces: -1, swings: 1, dress: "tunic", loose: true },
+  { faces: 1, swings: -1, dress: "gown" },
+  { faces: -1, swings: -1, dress: "scarf" },
+  { faces: 0, swings: 1, dress: "tunic", loose: true },
+  { faces: 1, swings: -1, dress: "gown", loose: true },
+  { faces: -1, swings: 1, dress: "scarf" },
+  { faces: 0, swings: -1, dress: "tunic", loose: true },
+  { faces: 1, swings: 1, dress: "scarf" },
+];
