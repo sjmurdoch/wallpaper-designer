@@ -3,6 +3,9 @@ import { toCentimetres } from "./room/scale";
 import type { Design } from "./state";
 import { findTiling } from "./tilings";
 
+/** Raised if the meaning of a setting ever changes. */
+export const FORMAT = 1;
+
 export interface Subject {
   design: Design;
   image: { name: string; width: number; height: number };
@@ -28,13 +31,13 @@ export function specification({ design, image, look, revision }: Subject): strin
     ["crop", "Trimmed from each side, as fractions of the image.", {
       left: design.cropLeft, right: design.cropRight, top: design.cropTop, bottom: design.cropBottom,
     }],
-    ["tiling", "", {
+    ["tiling", "The name and symmetry group follow from the id.", {
       id: tiling.id, name: tiling.name, symmetry_group: tiling.symbol,
       // Settings that this tiling does not use are left out.
       offset: tiling.hasOffset ? 1 / design.steps : undefined,
       cell_proportion: tiling.freeAspect ? design.proportion : undefined,
     }],
-    ["size", "Width of one copy, on screen and in the room.", {
+    ["size", "Width of one copy, on screen and in the room. Only the pixels are used on loading.", {
       pixels: design.size, centimetres: toCentimetres(design.size),
     }],
     ["transform", "Angles are in degrees. Moves are fractions of a cell.", {
@@ -54,7 +57,7 @@ export function specification({ design, image, look, revision }: Subject): strin
   ];
   const lines = [
     "# Wallpaper designer specification",
-    "format = 1",
+    `format = ${FORMAT}`,
     `revision = ${toml(revision)}`,
   ];
   for (const [name, note, values] of tables) {

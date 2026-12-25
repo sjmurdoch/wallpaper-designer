@@ -226,3 +226,87 @@ def test_specification_gives_the_original_size_and_crop(app):
     # The app works on a smaller copy of an image this large.
     assert (saved["image"]["width"], saved["image"]["height"]) == (3000, 1500)
     assert saved["crop"] == {"left": 0.25, "right": 0, "top": 0, "bottom": 0}
+
+
+def download_specification(page):
+    with page.expect_download() as info:
+        page.click("#save-specification")
+    return info.value.path().read_text(encoding="utf-8")
+
+
+def load_specification(page, text, name="design.toml"):
+    page.locator("#specification-file").set_input_files(
+        {"name": name, "mimeType": "", "buffer": text.encode()}
+    )
+
+
+def test_specification_brings_a_design_back(app):
+    choose(app, "p4g")
+    set_slider(app, "rotation", 25)
+    set_slider(app, "cropTop", 0.2)
+    text = download_specification(app)
+    _, tile = save(app)
+    app.click("#reset")
+    assert download_specification(app) != text
+
+    load_specification(app, text)
+    expect(app.locator("#specification-note")).to_have_text("Specification loaded.")
+    expect(app.locator("input[name=tiling][value=p4g]")).to_be_checked()
+    assert download_specification(app) == text
+    assert np.array_equal(save(app)[1], tile)
+    app.click("#undo")
+    expect(app.locator("input[name=tiling][value=pmm]")).to_be_checked()
+
+
+def test_specification_waits_for_its_own_image(app):
+    """The settings survive opening the image they were made for, but no other."""
+    note = app.locator("#specification-note")
+    pixels = np.random.default_rng(1).integers(0, 255, (300, 200, 3))
+    upload_and_wait(app, pixels)
+    set_slider(app, "cropLeft", 0.3)
+    set_slider(app, "rotation", 40)
+    text = download_specification(app)
+
+    app.reload()
+    app.locator("#tile-note").filter(has_text="Saves").wait_for()
+    load_specification(app, text)
+    expect(note).to_contain_text("Now upload its image, photo.png")
+    upload(app, png(pixels))
+    expect(note).to_contain_text("both loaded")
+    expect(app.locator("#tile-note")).to_contain_text("Saves")
+    app.wait_for_timeout(300)
+    assert download_specification(app) == text
+
+    # Another image resets the settings, so the right one is then too late.
+    load_specification(app, text.replace("photo.png", "late.png"))
+    expect(note).to_contain_text("late.png")
+    expect(app.locator("#rotation")).to_have_value("40")
+    upload(app, png(pixels[:, :150]), name="other.png")
+    expect(app.locator("#rotation")).to_have_value("0")
+    expect(note).to_have_text("")
+    set_slider(app, "rotation", 15)
+    upload(app, png(pixels), name="late.png")
+    expect(app.locator("#rotation")).to_have_value("0")
+
+
+def test_specification_problems_are_explained(app):
+    note = app.locator("#specification-note")
+    before = download_specification(app)
+    load_specification(app, "not a specification", "notes.toml")
+    expect(note).to_contain_text("Could not load notes.toml. It is not valid TOML")
+    assert download_specification(app) == before
+    load_specification(app, before.replace("zoom = 1.0", "zoom = 50.0"))
+    expect(note).to_contain_text("Ignored or adjusted: transform.zoom.")
+
+
+def test_specification_can_be_dropped_on_the_page(app):
+    text = download_specification(app).replace('id = "pmm"', 'id = "p3"')
+    app.evaluate(
+        """text => {
+          const files = new DataTransfer();
+          files.items.add(new File([text], "design.TOML"));
+          window.dispatchEvent(new DragEvent("drop", { dataTransfer: files }));
+        }""",
+        text,
+    )
+    expect(app.locator("input[name=tiling][value=p3]")).to_be_checked()

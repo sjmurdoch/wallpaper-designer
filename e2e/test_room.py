@@ -201,3 +201,27 @@ def test_specification_records_the_design_and_the_view(fast, app):
     assert all(view[key] != home[key] for key in ["turn", "tilt", "distance"])
     app.click("#reset-look")
     assert specification(app)["room"]["view"] == home
+
+
+def test_specification_restores_the_view(fast, app):
+    with app.expect_download() as info:
+        app.click("#save-specification")
+    text = info.value.path().read_text(encoding="utf-8").replace("turn = 21.0", "turn = -5.0")
+
+    def load():
+        app.locator("#specification-file").set_input_files(
+            {"name": "view.toml", "mimeType": "", "buffer": text.encode()}
+        )
+        expect(app.locator("#specification-note")).to_contain_text("Specification loaded")
+
+    # Loaded before the room has been opened, and again while it is showing.
+    load()
+    open_room(app)
+    assert specification(app)["room"]["view"]["turn"] == -5
+    turned = shown(app)
+    app.click("#reset-look")
+    app.wait_for_timeout(1000)
+    assert difference(turned, shown(app)) > 5
+    load()
+    app.wait_for_timeout(1000)
+    assert difference(turned, shown(app)) < 1

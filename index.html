@@ -38,7 +38,7 @@
         <label class="size" for="size">Size <input id="size" type="range"><output for="size"></output></label>
         <label class="check" id="outlines-field"><input id="outlines" type="checkbox"> Show outlines</label>
       </div>
-      <p id="drop" hidden>Drop the image to use it</p>
+      <p id="drop" hidden>Drop an image or specification to use it</p>
     </section>
 
     <div class="panel">
@@ -108,8 +108,17 @@
           <select id="wallpaper-size"><option value="1920x1080">1920 × 1080</option><option value="2560x1440">2560 × 1440</option><option value="3840x2160">3840 × 2160</option><option value="1290x2796">1290 × 2796 (phone)</option><option value="2048x2732">2048 × 2732 (tablet)</option></select>
         </div>
         <button id="save-wallpaper" type="button">Download wallpaper</button>
-        <button id="save-specification" type="button">Download specification</button>
-        <p class="hint">A text file of every setting, with the crop and the room view. The image is not included.</p>
+      </section>
+
+      <section>
+        <h2>Specification</h2>
+        <p class="hint">A text file of every setting, with the crop and the room view. The image is not included, so keep it with the file.</p>
+        <div class="buttons">
+          <button id="save-specification" type="button">Download</button>
+          <button id="load-specification" type="button">Load</button>
+          <input id="specification-file" type="file" accept=".toml,application/toml" hidden>
+        </div>
+        <p class="hint" id="specification-note" role="status"></p>
       </section>
     </div>
   </main>

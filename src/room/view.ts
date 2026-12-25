@@ -91,6 +91,13 @@ export class RoomView {
     this.look.distance = limit(this.look.distance * ratio, RANGE.distance);
   }
 
+  setLook({ turn, tilt, distance }: Look): void {
+    this.look = {
+      turn: limit(turn, RANGE.turn), tilt: limit(tilt, RANGE.tilt),
+      distance: limit(distance, RANGE.distance),
+    };
+  }
+
   resetLook(): void {
     this.look = { ...HOME };
   }

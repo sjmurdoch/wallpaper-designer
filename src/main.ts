@@ -18,6 +18,7 @@ import {
 import { TILINGS, findTiling } from "./tilings";
 
 const STORAGE_KEY = "wallpaper-designer";
+const SAMPLE_NAME = "Sample image";
 
 function $<T extends HTMLElement>(id: string): T {
   const element = document.getElementById(id);
@@ -35,6 +36,8 @@ let source: HTMLCanvasElement | null = null;
 let fileName = "wallpaper";
 /** The image as opened, before any reduction in size. */
 let original = { name: "", width: 0, height: 0 };
+/** Name of the image that a loaded specification is waiting for. */
+let awaited: string | null = null;
 let colored: HTMLCanvasElement | null = null;
 let colorKey = "";
 let motif: Motif | null = null;
@@ -631,13 +634,13 @@ function showMessage(text: string): void {
   $("message").textContent = text;
 }
 
-interface Loaded {
+interface LoadedImage {
   canvas: HTMLCanvasElement;
   width: number;
   height: number;
 }
 
-async function loadImage(url: string): Promise<Loaded> {
+async function loadImage(url: string): Promise<LoadedImage> {
   const image = new Image();
   image.src = url;
   await image.decode();
@@ -648,7 +651,7 @@ async function loadImage(url: string): Promise<Loaded> {
   };
 }
 
-function useSource({ canvas, width, height }: Loaded, name: string): void {
+function useSource({ canvas, width, height }: LoadedImage, name: string): void {
   source = canvas;
   original = { name, width, height };
   colored = null;
@@ -663,9 +666,16 @@ async function openFile(file: File): Promise<void> {
     const image = await loadImage(url);
     fileName = file.name.replace(/\.[^.]*$/, "") || "wallpaper";
     showMessage("");
-    // Start the new image whole, centred and unrotated, but keep the tiling and colours.
-    const { zoom, rotation, x, y, stretch, skewX, skewY, flipX, flipY } = DEFAULTS;
-    change({ zoom, rotation, x, y, stretch, skewX, skewY, flipX, flipY, ...NO_CROP });
+    const expected = file.name === awaited;
+    awaited = null;
+    if (expected) {
+      noteSpecification("The image and its specification are both loaded.");
+    } else {
+      noteSpecification("");
+      // Start the new image whole, centred and unrotated, but keep the tiling and colours.
+      const { zoom, rotation, x, y, stretch, skewX, skewY, flipX, flipY } = DEFAULTS;
+      change({ zoom, rotation, x, y, stretch, skewX, skewY, flipX, flipY, ...NO_CROP });
+    }
     useSource(image, file.name);
   } catch {
     showMessage(`Could not open ${file.name}. Try a PNG, JPEG, WebP, GIF or SVG image.`);
@@ -674,7 +684,43 @@ async function openFile(file: File): Promise<void> {
   }
 }
 
+function noteSpecification(text: string): void {
+  $("specification-note").textContent = text;
+}
+
+/** Use the settings in a file with whichever image is open. */
+async function openSpecification(file: File): Promise<void> {
+  const reader = await import("./specification-reader");
+  try {
+    const { design: next, look, image, problems } = reader.readSpecification(await file.text());
+    room.setLook(look);
+    change(next);
+    const parts = ["Specification loaded."];
+    awaited = image.name !== undefined && image.name !== original.name ? image.name : null;
+    if (awaited === SAMPLE_NAME)
+      parts.push("It was made for the sample image, not the one that is open.");
+    else if (awaited !== null) parts.push(`Now upload its image, ${awaited}, to see the same design.`);
+    if (problems.length) parts.push(`Ignored or adjusted: ${problems.join(", ")}.`);
+    noteSpecification(parts.join(" "));
+  } catch (error) {
+    if (!(error instanceof reader.SpecificationError)) throw error;
+    noteSpecification(`Could not load ${file.name}. ${error.message}`);
+  }
+  $("specification-note").scrollIntoView({ block: "nearest" });
+}
+
+const openAny = (file: File): Promise<void> =>
+  /\.toml$/i.test(file.name) ? openSpecification(file) : openFile(file);
+
 function bindInputs(): void {
+  const settings = $<HTMLInputElement>("specification-file");
+  $("load-specification").addEventListener("click", () => settings.click());
+  settings.addEventListener("change", () => {
+    const file = settings.files?.[0];
+    if (file) void openSpecification(file);
+    settings.value = "";
+  });
+
   const input = $<HTMLInputElement>("file");
   $("upload").addEventListener("click", () => input.click());
   input.addEventListener("change", () => {
@@ -698,11 +744,11 @@ function bindInputs(): void {
     event.preventDefault();
     drop.hidden = true;
     const file = event.dataTransfer?.files[0];
-    if (file) void openFile(file);
+    if (file) void openAny(file);
   });
   window.addEventListener("paste", (event) => {
     const file = event.clipboardData?.files[0];
-    if (file) void openFile(file);
+    if (file) void openAny(file);
   });
 }
 
@@ -831,6 +877,6 @@ new ResizeObserver(refresh).observe(preview);
 new ResizeObserver(() => room.redraw()).observe($("room"));
 loadImage(sampleUrl).then(
   // Keep an image the person opened while the sample was loading.
-  (image) => source ?? useSource(image, "Sample image"),
+  (image) => source ?? useSource(image, SAMPLE_NAME),
   () => showMessage("The sample image did not load. Upload an image to begin."),
 );

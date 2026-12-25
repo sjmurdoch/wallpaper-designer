@@ -37,6 +37,8 @@ export class RoomController {
   private photoPaper = true;
   private photoView: Promise<PhotoView> | null = null;
   private view: RoomView | null = null;
+  /** The view to start with when the room is first opened. */
+  private firstLook: Look = { ...HOME };
   private frame = 0;
   private repaper = false;
 
@@ -58,6 +60,7 @@ export class RoomController {
       // Let the loading message appear before the page is busy.
       await new Promise((resolve) => setTimeout(resolve, 30));
       this.view = new RoomView(this.options.canvas);
+      this.view.setLook(this.firstLook);
       this.benchmark(this.view);
       this.state = "ready";
       this.stale = false;
@@ -93,7 +96,13 @@ export class RoomController {
 
   /** Where the camera is, or would be when the room is first opened. */
   get look(): Look {
-    return { ...(this.view?.look ?? HOME) };
+    return { ...(this.view?.look ?? this.firstLook) };
+  }
+
+  setLook(look: Look): void {
+    this.firstLook = { ...look };
+    this.view?.setLook(look);
+    this.redraw();
   }
 
   /** Whether a photo is being rendered now. */
