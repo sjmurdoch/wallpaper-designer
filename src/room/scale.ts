@@ -40,3 +40,13 @@ export function reflectance(pixels: ArrayLike<number>): number {
     total += 0.2126 * linear(pixels[i]) + 0.7152 * linear(pixels[i + 1]) + 0.0722 * linear(pixels[i + 2]);
   return total / (pixels.length / 4);
 }
+
+/**
+ * A tiled fire surround made of whole tiles, given the height that it fills. Sizes are in
+ * metres. `half` and `high` are the opening, and `inner` is half the width of the tiling.
+ */
+export function tiledSurround(height: number) {
+  const [rows, above, beside, across] = [8, 2, 2, 5];
+  const tile = height / rows;
+  return { tile, half: (across / 2) * tile, high: (rows - above) * tile, inner: (across / 2 + beside) * tile };
+}

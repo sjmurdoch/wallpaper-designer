@@ -4,6 +4,7 @@ import {
 } from "three";
 import { Builder, type Vec } from "./build";
 import * as furniture from "./furniture";
+import { tiledSurround } from "./scale";
 import { softShadow } from "./textures";
 
 type Spot = readonly [number, number];
@@ -146,44 +147,48 @@ function trim(
 
 function fireplace(b: Builder, m: furniture.Materials): void {
   const z = BREAST.z;
-  const open = { half: 0.31, high: 0.72 };
-  const inner = 0.52;
+  // The tiles stand on the hearth and reach up to the frieze.
+  const hearth = 0.03;
+  const frieze = 0.98;
+  const { tile, inner, half, high } = tiledSurround(frieze - hearth);
+  const open = { half, high: hearth + high };
   // Painted boards either side, then the tiled slips around the opening.
   for (const s of [-1, 1]) {
     b.box([BREAST.right - inner, DADO + 0.1, 0.03], [(s * (BREAST.right + inner)) / 2, 0, z], m.paint);
     b.box([0.17, 1.1, 0.12], [s * (inner + 0.085), 0, z + 0.06], m.paint);
-    b.box([0.2, 0.16, 0.15], [s * (inner + 0.085), 0, z + 0.075], m.paint);
+    b.box([0.2, 0.16, 0.15], [s * (inner + 0.1), 0, z + 0.075], m.paint);
     b.box([0.09, 0.72, 0.012], [s * (inner + 0.085), 0.25, z + 0.124], m.paint);
-    b.box([0.2, 0.05, 0.15], [s * (inner + 0.085), 1.04, z + 0.075], m.paint);
-    b.box([open.half * 0.12, open.high, 0.03], [s * (open.half + 0.018), 0, z + 0.05], m.iron);
+    b.box([0.2, 0.05, 0.15], [s * (inner + 0.1), 1.04, z + 0.075], m.paint);
+    // The iron frame sits within the opening, clear of the tiles.
+    b.box([0.036, open.high, 0.03], [s * (open.half - 0.018), 0, z + 0.05], m.iron);
   }
-  b.box([1.4, 0.2, 0.11], [0, 0.98, z + 0.055], m.paint);
+  b.box([1.4, 0.2, 0.11], [0, frieze, z + 0.055], m.paint);
   b.box([1.44, 0.03, 0.16], [0, 1.15, z + 0.08], m.paint);
   b.box([1.6, 0.045, 0.25], [0, 1.18, z + 0.125], m.paint);
-  const tile = 0.152 * 2;
   const front = z + 0.04;
   b.at([0, 0, front], 0, () => {
-    const scale = 1 / tile;
+    // The texture holds two tiles each way.
+    const scale = 1 / (2 * tile);
     const slip = (x0: number, x1: number, y0: number, y1: number) => {
       const g = new PlaneGeometry(x1 - x0, y1 - y0);
       const { position, uv } = g.attributes;
       g.translate((x0 + x1) / 2, (y0 + y1) / 2, 0);
       for (let i = 0; i < position.count; i++)
-        uv.setXY(i, position.getX(i) * scale, position.getY(i) * scale);
+        uv.setXY(i, (position.getX(i) + inner) * scale, (position.getY(i) - hearth) * scale);
       b.add(g, m.tiles);
     };
-    slip(-inner, -open.half, 0, 0.98);
-    slip(open.half, inner, 0, 0.98);
-    slip(-open.half, open.half, open.high, 0.98);
+    slip(-inner, -open.half, hearth, frieze);
+    slip(open.half, inner, hearth, frieze);
+    slip(-open.half, open.half, open.high, frieze);
   });
-  b.box([open.half * 2 + 0.07, 0.04, 0.03], [0, open.high, z + 0.05], m.iron);
+  b.box([open.half * 2, 0.036, 0.03], [0, open.high - 0.036, z + 0.05], m.iron);
 
   // The recess, grate and fire.
   const deep = 0.38;
   b.box([open.half * 2, open.high, 0.02], [0, 0, z - deep], m.soot);
   for (const s of [-1, 1]) b.box([0.02, open.high, deep + 0.04], [s * open.half, 0, z - deep / 2 + 0.02], m.soot);
   b.box([open.half * 2, 0.02, deep + 0.04], [0, open.high - 0.02, z - deep / 2 + 0.02], m.soot);
-  b.box([1.5, 0.03, 0.62], [0, 0, z + 0.2], m.iron);
+  b.box([1.5, 0.03, 0.92], [0, 0, z + 0.05], m.iron);
   for (let i = 0; i < 4; i++)
     b.rod([-0.25, 0.14 + i * 0.05, z + 0.02], [0.25, 0.14 + i * 0.05, z + 0.02], 0.007, m.iron);
   for (const x of [-0.25, 0.25]) {
