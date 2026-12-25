@@ -7,6 +7,7 @@ import { CARPET } from "./carpet";
 import * as furniture from "./furniture";
 import { hoursVase } from "./hours";
 import { tiledSurround } from "./scale";
+import { SHEET, tileAt } from "./tiles";
 import { softShadow } from "./textures";
 import { urn } from "./urn";
 
@@ -151,8 +152,8 @@ function fireplace(b: Builder, m: furniture.Materials): void {
   const z = BREAST.z;
   // The tiles stand on the hearth and reach up to the frieze.
   const hearth = 0.03;
-  const frieze = 0.98;
-  const { tile, inner, half, high } = tiledSurround(frieze - hearth);
+  const frieze = 0.94;
+  const { tile, rows, columns, inner, half, high } = tiledSurround(frieze - hearth);
   const open = { half, high: hearth + high };
   // Painted boards either side, then the tiled slips around the opening.
   for (const s of [-1, 1]) {
@@ -164,24 +165,26 @@ function fireplace(b: Builder, m: furniture.Materials): void {
     // The iron frame sits within the opening, clear of the tiles.
     b.box([0.036, open.high, 0.03], [s * (open.half - 0.018), 0, z + 0.05], m.iron);
   }
-  b.box([1.4, 0.2, 0.11], [0, frieze, z + 0.055], m.paint);
+  b.box([1.4, 1.15 - frieze, 0.11], [0, frieze, z + 0.055], m.paint);
   b.box([1.44, 0.03, 0.16], [0, 1.15, z + 0.08], m.paint);
   b.box([1.6, 0.045, 0.25], [0, 1.18, z + 0.125], m.paint);
   const front = z + 0.04;
   b.at([0, 0, front], 0, () => {
-    // The texture holds two tiles each way.
-    const scale = 1 / (2 * tile);
-    const slip = (x0: number, x1: number, y0: number, y1: number) => {
-      const g = new PlaneGeometry(x1 - x0, y1 - y0);
-      const { position, uv } = g.attributes;
-      g.translate((x0 + x1) / 2, (y0 + y1) / 2, 0);
-      for (let i = 0; i < position.count; i++)
-        uv.setXY(i, (position.getX(i) + inner) * scale, (position.getY(i) - hearth) * scale);
-      b.add(g, m.tiles);
-    };
-    slip(-inner, -open.half, hearth, frieze);
-    slip(open.half, inner, hearth, frieze);
-    slip(-open.half, open.half, open.high, frieze);
+    // Each tile is laid on its own, with a narrow joint around it.
+    const joint = 0.0016;
+    for (let row = 0; row < rows; row++)
+      for (let column = 0; column < columns; column++) {
+        const x = (column + 0.5) * tile - inner;
+        const y = hearth + (row + 0.5) * tile;
+        if (Math.abs(x) < open.half && y < open.high) continue;
+        const g = new PlaneGeometry(tile - joint, tile - joint);
+        const { uv } = g.attributes;
+        const from = tileAt(column, row);
+        for (let i = 0; i < uv.count; i++)
+          uv.setXY(i, (from.column + uv.getX(i)) / SHEET.columns, 1 - (from.row + 1 - uv.getY(i)) / SHEET.rows);
+        b.add(g.translate(x, y, 0), m.tiles);
+        b.add(new PlaneGeometry(tile, tile).translate(x, y, -0.001), m.grout);
+      }
   });
   b.box([open.half * 2, 0.036, 0.03], [0, open.high - 0.036, z + 0.05], m.iron);
 

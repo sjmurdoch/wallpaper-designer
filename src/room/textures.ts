@@ -72,55 +72,6 @@ export const floorboards = (): Texture =>
     }
   });
 
-function flower(
-  ctx: CanvasRenderingContext2D, x: number, y: number, r: number, petals: string, eye: string,
-): void {
-  ctx.fillStyle = petals;
-  for (let i = 0; i < 8; i++) {
-    const a = (i * Math.PI) / 4;
-    ctx.beginPath();
-    ctx.ellipse(x + Math.cos(a) * r * 0.6, y + Math.sin(a) * r * 0.6, r * 0.45, r * 0.24, a, 0, 7);
-    ctx.fill();
-  }
-  ctx.fillStyle = eye;
-  ctx.beginPath();
-  ctx.arc(x, y, r * 0.28, 0, 7);
-  ctx.fill();
-}
-
-/** Four hand-painted tiles, blue on tin white. */
-export const tiles = (): Texture =>
-  paint(512, 512, (ctx, w) => {
-    const size = w / 2;
-    const random = seeded(3);
-    for (let i = 0; i < 4; i++) {
-      const x = (i % 2) * size;
-      const y = Math.floor(i / 2) * size;
-      ctx.fillStyle = `hsl(48 32% ${84 + random() * 4}%)`;
-      ctx.fillRect(x, y, size, size);
-      ctx.strokeStyle = "#8b8878";
-      ctx.lineWidth = 5;
-      ctx.strokeRect(x, y, size, size);
-      ctx.save();
-      ctx.translate(x + size / 2, y + size / 2);
-      ctx.rotate((i % 2 ? 1 : -1) * 0.1);
-      ctx.strokeStyle = "#2f5688";
-      ctx.lineWidth = 7;
-      ctx.beginPath();
-      ctx.moveTo(-10, 104);
-      ctx.bezierCurveTo(28, 50, -28, 20, 0, -34);
-      ctx.stroke();
-      ctx.fillStyle = "#4775a8";
-      for (const [lx, ly, a] of [[36, 48, -0.6], [-36, 24, 0.6], [32, 4, -0.7]]) {
-        ctx.beginPath();
-        ctx.ellipse(lx, ly, 34, 13, a, 0, 7);
-        ctx.fill();
-      }
-      ctx.restore();
-      flower(ctx, x + size / 2, y + size / 2 - 46, 50, "#24487c", "#c9d6e2");
-    }
-  });
-
 /** Woven rush, in the four triangles of a traditional seat. */
 export const rush = (): Texture =>
   paint(256, 256, (ctx, w, h) => {

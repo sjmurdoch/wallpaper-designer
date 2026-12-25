@@ -1,5 +1,6 @@
 import type { MeshStandardMaterial, Texture } from "three";
 import { CARPET } from "./carpet";
+import type { Pictures } from "./pictures";
 import { createMaterials, type Materials } from "./furniture";
 import {
   bodyRelief, footRelief, jasperPot, plinthRelief, topRelief, type Relief,
@@ -32,8 +33,8 @@ function dress(material: MeshStandardMaterial, finish: Finish): void {
  * The room's materials as a photo shows them: true light levels, and surfaces
  * with their own texture, wear and relief. Relief is in metres.
  */
-export function createPhotoMaterials(carpet: Texture | null): Materials {
-  const m = createMaterials(carpet, true);
+export function createPhotoMaterials(pictures: Pictures): Materials {
+  const m = createMaterials(pictures, true);
   const { bumps, wear, mottled } = surfaces;
 
   const jasper = ({ map, height }: Relief, depth: number) => {
@@ -76,7 +77,7 @@ export function createPhotoMaterials(carpet: Texture | null): Materials {
   dress(m.velvet, { bumpMap: m.velvet.map, bumpScale: 0.002 });
   dress(m.curtain, { bumpMap: m.curtain.map, bumpScale: 0.002 });
 
-  dress(m.tiles, { bumpMap: surfaces.glaze(), bumpScale: 0.0015, roughness: 0.1 });
+  dress(m.tiles, { bumpMap: surfaces.glaze(), bumpScale: 0.0015, roughness: 0.27 });
   dress(m.china, { map: laid(mottled("#35588a", "#28456f", 0.7, 10, 111)) });
   dress(m.brass, {
     map: laid(mottled("#c08f3f", "#8f6428", 0.55, 12, 112)),

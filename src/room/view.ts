@@ -1,11 +1,12 @@
 import {
   MathUtils, MeshStandardMaterial, NeutralToneMapping, PCFShadowMap,
   PMREMGenerator, PerspectiveCamera, Vector3, WebGLRenderer,
-  type Scene, type Texture,
+  type Scene,
 } from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { HOME, RANGE, TARGET, type Look } from "./look";
 import { createMaterials } from "./furniture";
+import type { Pictures } from "./pictures";
 import { createRoom } from "./scene";
 import { hang, type Paper } from "./wallpaper";
 
@@ -22,7 +23,7 @@ export class RoomView {
   look: Look = { ...HOME };
   private pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
 
-  constructor(private readonly canvas: HTMLCanvasElement, carpet: Texture | null) {
+  constructor(private readonly canvas: HTMLCanvasElement, pictures: Pictures) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true });
     this.renderer.toneMapping = NeutralToneMapping;
     this.renderer.toneMappingExposure = 1;
@@ -32,7 +33,7 @@ export class RoomView {
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
 
-    this.scene = createRoom(this.wallpaper, createMaterials(carpet));
+    this.scene = createRoom(this.wallpaper, createMaterials(pictures));
     const environment = new PMREMGenerator(this.renderer);
     this.scene.environment = environment.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environmentIntensity = 0.22;

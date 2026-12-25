@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { HOURS_BODY, HOURS_FOOT, HOURS_TOP } from "../src/room/hours";
 import { smooth } from "../src/room/build";
 import { tiledSurround } from "../src/room/scale";
+import { SHEET, tileAt } from "../src/room/tiles";
 import { sculpt } from "../src/room/sculpt";
 import { BODY, FOOT, shareAt, TOP } from "../src/room/urn";
 import { blurred, noise } from "../src/room/surfaces";
@@ -71,6 +72,18 @@ describe("tiledSurround", () => {
     const { tile, half, high, inner } = tiledSurround(0.95);
     for (const length of [0.95, 2 * half, high, 0.95 - high, inner - half])
       expect(length / tile).toBeCloseTo(Math.round(length / tile), 9);
+  });
+
+  it("never puts a tile beside or above its double", () => {
+    const { rows, columns } = tiledSurround(0.95);
+    for (let row = 0; row < rows; row++)
+      for (let column = 0; column < columns; column++) {
+        const here = tileAt(column, row);
+        expect(here.column).toBeLessThan(SHEET.columns);
+        expect(tileAt(column + 1, row)).not.toEqual(here);
+        expect(tileAt(column, row + 1)).not.toEqual(here);
+        expect(tileAt(column + 1, row + 1)).not.toEqual(here);
+      }
   });
 });
 

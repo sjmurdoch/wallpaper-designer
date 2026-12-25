@@ -112,13 +112,15 @@ def test_room_without_webgl_says_so(page, site):
     expect(page.locator("#preview")).to_be_visible()
 
 
-def test_room_opens_without_the_carpet_picture(page, site):
+def test_room_opens_without_its_pictures(page, site):
     blocked = []
-    page.route("**/holland-park-carpet*", lambda route: (blocked.append(1), route.abort()))
+    for name in ("holland-park-carpet", "dutch-tiles"):
+        page.route(f"**/{name}*", lambda route, _, name=name: (blocked.append(name), route.abort()))
     page.goto(site)
     page.locator("#tile-note").filter(has_text="Saves").wait_for()
     open_room(page)
-    assert blocked
+    assert {"holland-park-carpet", "dutch-tiles"} == set(blocked)
+    expect(page.locator("footer")).to_contain_text("© Victoria and Albert Museum, London")
 
 
 @pytest.mark.parametrize("width", [360, 720])

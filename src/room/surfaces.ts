@@ -1,3 +1,4 @@
+import { SHEET } from "./tiles";
 import {
   CanvasTexture, NoColorSpace, RepeatWrapping, SRGBColorSpace, type Texture,
 } from "three";
@@ -184,13 +185,15 @@ export function oak(base: string, dark: string, light: string, seed: number): { 
   return { map: finished(map, true), height: finished(height, false) };
 }
 
-/** Glazed tiles: sunken joints and a slightly uneven glaze. Matches `textures.tiles`. */
+/** The uneven glaze of the tiles, rounded off at the edges. Matches the sheet in tiles.ts. */
 export const glaze = (): Texture => {
-  const ripple = noise(SIZE, SIZE, 6, 3, 41);
-  return fromPixels(SIZE, SIZE, (i, out) => {
-    const edge = (v: number) => Math.min(v % 256, 256 - (v % 256));
-    const distance = Math.min(edge(i % SIZE), edge(Math.floor(i / SIZE)));
-    out.fill(255 * (Math.min(1, Math.max(0, (distance - 1.5) / 5)) * 0.8 + ripple[i] * 0.2));
+  const cell = 160;
+  const [w, h] = [SHEET.columns * cell, SHEET.rows * cell];
+  const ripple = noise(w, h, [15, 6], 3, 41);
+  return fromPixels(w, h, (i, out) => {
+    const edge = (v: number) => Math.min(v % cell, cell - 1 - (v % cell));
+    const distance = Math.min(edge(i % w), edge(Math.floor(i / w)));
+    out.fill(255 * (Math.min(1, Math.max(0, (distance + 0.5) / 4)) * 0.8 + ripple[i] * 0.2));
   }, false);
 };
 

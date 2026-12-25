@@ -3,10 +3,11 @@ import {
   type Material, type Texture,
 } from "three";
 import { smooth, type Builder } from "./build";
+import type { Pictures } from "./pictures";
 import * as textures from "./textures";
 
 /** Set `photo` for true light levels, which path tracing needs. */
-export function createMaterials(carpet: Texture | null, photo = false) {
+export function createMaterials({ carpet, tiles }: Pictures, photo = false) {
   const standard = (options: ConstructorParameters<typeof MeshStandardMaterial>[0]) =>
     new MeshStandardMaterial({ roughness: 0.7, ...options });
   const glowing = (color: string, strength: number, options = {}) => {
@@ -30,7 +31,8 @@ export function createMaterials(carpet: Texture | null, photo = false) {
     floor: standard({ map: textures.floorboards(), roughness: 0.5 }),
     rug: standard({ map: carpet, color: carpet ? "#fff" : "#5b2a22", roughness: 1 }),
     rugEdge: standard({ color: "#6d2019", roughness: 1 }),
-    tiles: standard({ map: textures.tiles(), roughness: 0.2 }),
+    tiles: standard({ map: tiles, color: tiles ? "#fff" : "#dfe0dc", roughness: 0.2 }),
+    grout: standard({ color: "#aaa492", roughness: 0.95 }),
     rush: standard({ map: textures.rush(), roughness: 0.9 }),
     velvet: standard({ map: halfMetre(textures.cloth("#7c3323", "#d08a5c", 4)), roughness: 0.95 }),
     curtain: standard({
