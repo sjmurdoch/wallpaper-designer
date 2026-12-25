@@ -32,7 +32,7 @@ def upload_and_wait(page, pixels):
 
 def choose(page, tiling):
     radio = page.locator(f"input[name=tiling][value={tiling}]")
-    radio.check(force=True)
+    radio.check()
     expect(radio).to_be_checked()
 
 
