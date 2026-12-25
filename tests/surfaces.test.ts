@@ -1,8 +1,10 @@
+import { Mesh, MeshStandardMaterial, PlaneGeometry } from "three";
 import { describe, expect, it } from "vitest";
 import { HOURS_BODY, HOURS_FOOT, HOURS_TOP } from "../src/room/hours";
-import { smooth } from "../src/room/build";
 import { tiledSurround } from "../src/room/scale";
 import { SHEET, tileAt } from "../src/room/tiles";
+import { Builder, smooth } from "../src/room/build";
+import { metresPerUnit, slopes } from "../src/room/relief-export";
 import { sculpt } from "../src/room/sculpt";
 import { BODY, FOOT, shareAt, TOP } from "../src/room/urn";
 import { blurred, noise } from "../src/room/surfaces";
@@ -127,5 +129,51 @@ describe("the Dancing Hours vase", () => {
     for (let i = 1; i < heights.length; i++) expect(heights[i]).toBeGreaterThanOrEqual(heights[i - 1]);
     for (let i = 1; i < parts.length; i++) expect(parts[i][0][1] - parts[i - 1].at(-1)![1]).toBeLessThan(1.001);
     expect(heights.at(-1)).toBe(832);
+  });
+});
+
+describe("exporting relief", () => {
+  it("measures how much a texture covers", () => {
+    const { u, v } = metresPerUnit([new PlaneGeometry(2, 0.5, 3, 3)]);
+    expect(u).toBeCloseTo(2, 5);
+    expect(v).toBeCloseTo(0.5, 5);
+  });
+
+  it("faces away from a rise", () => {
+    // Rises to the right for half the width, then falls again.
+    const heights = [0, 100, 200, 100];
+    const pixels = Uint8ClampedArray.from([...heights, ...heights].flatMap((h) => [h, h, h, 255]));
+    slopes(pixels, 4, 2, { across: 2, up: 2, linear: true });
+    expect(pixels[4]).toBeLessThan(80);
+    expect(pixels[12]).toBeGreaterThan(175);
+    expect(Math.abs(pixels[5] - 127.5)).toBeLessThan(1);
+  });
+});
+
+describe("Builder.part", () => {
+  const [oak, brass] = [new MeshStandardMaterial(), new MeshStandardMaterial()];
+  const build = (separate: boolean) => {
+    const b = new Builder(separate);
+    b.box([1, 1, 1], [0, 0, 0], oak);
+    b.at([2, 0, 0], 0, () => b.part("Stool", () => {
+      b.box([1, 1, 1], [0, 0, 0], oak);
+      b.ball(0.1, [0, 1, 0], brass);
+    }));
+    return b.finish().children as Mesh[];
+  };
+
+  it("merges everything by material as a rule", () => {
+    expect(build(false).map((mesh) => mesh.material)).toEqual([oak, brass]);
+  });
+
+  it("can keep each piece apart, standing at its own origin", () => {
+    const [rest, stool] = build(true);
+    expect(rest.material).toBe(oak);
+    expect(stool.name).toBe("Stool");
+    expect(stool.material).toEqual([oak, brass]);
+    expect(stool.position.x).toBeCloseTo(2);
+    stool.geometry.computeBoundingBox();
+    expect(stool.geometry.boundingBox?.min.x).toBeCloseTo(-0.5);
+    expect(metresPerUnit([stool.geometry], oak).u).toBeCloseTo(1, 1);
   });
 });

@@ -32,30 +32,31 @@ export const PAPER_CENTRE = {
 
 /**
  * Build the room. For a photo, only real light sources are used and the room is closed
- * behind the camera, because the light is traced as it bounces around.
+ * behind the camera, because the light is traced as it bounces around. With `separate`,
+ * each piece of furniture is a mesh of its own.
  */
-export function createRoom(wallpaper: Material, m: furniture.Materials, photo = false): Scene {
+export function createRoom(wallpaper: Material, m: furniture.Materials, photo = false, separate = false): Scene {
   const scene = new Scene();
   scene.background = new Color("#2a2119");
-  const b = new Builder();
+  const b = new Builder(separate);
   walls(b, m, wallpaper);
   fireplace(b, m);
   bay(b, m);
 
-  b.at([-1.4, 0, -0.6], 48, () => furniture.morrisChair(b, m));
+  b.at([-1.4, 0, -0.6], 48, () => b.part("Morris chair", () => furniture.morrisChair(b, m)));
   // The writing table fills the alcove, with its chair drawn back from it.
   b.at([1.78, 0, -1.9], 0, () => {
-    furniture.writingTable(b, m);
-    b.at([-0.12, 0.752, 0.1], 0, () => furniture.writingThings(b, m));
-    b.at([0.24, 0.752, -0.16], 0, () => furniture.oilLamp(b, m));
-    b.at([-0.48, 0.752, -0.14], 12, () => furniture.books(b, m));
+    b.part("Writing table", () => furniture.writingTable(b, m));
+    b.at([-0.12, 0.752, 0.1], 0, () => b.part("Writing things", () => furniture.writingThings(b, m)));
+    b.at([0.24, 0.752, -0.16], 0, () => b.part("Oil lamp", () => furniture.oilLamp(b, m)));
+    b.at([-0.48, 0.752, -0.14], 12, () => b.part("Books", () => furniture.books(b, m)));
   });
-  b.at([1.55, 0, -1.0], 152, () => furniture.sussexChair(b, m));
+  b.at([1.55, 0, -1.0], 152, () => b.part("Sussex chair", () => furniture.sussexChair(b, m)));
   b.at([2.15, 0, 0.75], 0, () => {
-    furniture.table(b, m);
-    b.at([0, 0.7, 0], 0, () => urn(b, m));
+    b.part("Round table", () => furniture.table(b, m));
+    b.at([0, 0.7, 0], 0, () => b.part("Apollo vase", () => urn(b, m)));
   });
-  b.at([-1.95, 0, -1.95], 0, () => furniture.plant(b, m));
+  b.at([-1.95, 0, -1.95], 0, () => b.part("Plant", () => furniture.plant(b, m)));
   if (photo) {
     const along = 2 * (FRONT - BACK) + 2 * (BREAST.z - BACK) + (RIGHT - LEFT);
     b.wall([RIGHT, FRONT], [LEFT, FRONT], DADO, RAIL, along, wallpaper);
@@ -111,11 +112,13 @@ function walls(b: Builder, m: furniture.Materials, wallpaper: Material): void {
   for (let i = 0; i < position.count; i++) uv.setXY(i, position.getX(i) / 1.1, position.getZ(i) / 1.9);
   floor.translate((LEFT + RIGHT) / 2, 0, (FRONT + BACK) / 2);
   b.add(floor, m.floor);
-  b.box([CARPET.width, 0.014, CARPET.depth], [0, 0, 0.35], m.rugEdge);
-  b.add(
-    new PlaneGeometry(CARPET.width, CARPET.depth).rotateX(-Math.PI / 2).translate(0, 0.0155, 0.35),
-    m.rug,
-  );
+  b.at([0, 0, 0.35], 0, () => b.part("Carpet", () => {
+    b.box([CARPET.width, 0.014, CARPET.depth], [0, 0, 0], m.rugEdge);
+    b.add(
+      new PlaneGeometry(CARPET.width, CARPET.depth).rotateX(-Math.PI / 2).translate(0, 0.0155, 0),
+      m.rug,
+    );
+  }));
 
   b.box([RIGHT - LEFT + 1, 0.2, FRONT - BACK + 1], [0, CEILING, (FRONT + BACK) / 2], m.plaster);
   for (const z of [-1.35, 0.1, 1.55])
@@ -217,19 +220,20 @@ function fireplace(b: Builder, m: furniture.Materials): void {
 
   const shelf = 1.225;
   const depth = z + 0.13;
-  b.at([0, shelf, depth], 0, () => furniture.mantelClock(b, m));
+  b.at([0, shelf, depth], 0, () => b.part("Mantel clock", () => furniture.mantelClock(b, m)));
   for (const s of [-1, 1]) {
-    b.at([s * 0.62, shelf, depth], 0, () => hoursVase(b, m));
-    b.at([s * 0.36, shelf, depth], 0, () => furniture.candlestick(b, m));
+    const side = s < 0 ? "left" : "right";
+    b.at([s * 0.62, shelf, depth], 0, () => b.part(`Dancing Hours vase, ${side}`, () => hoursVase(b, m)));
+    b.at([s * 0.36, shelf, depth], 0, () => b.part(`Candlestick, ${side}`, () => furniture.candlestick(b, m)));
   }
 
   // A framed landscape on the right-hand wall, hung from the picture rail.
-  b.at([RIGHT, 1.38, 0.05], -90, () => {
+  b.at([RIGHT, 1.38, 0.05], -90, () => b.part("Picture", () => {
     b.box([0.94, 0.72, 0.03], [0, 0, 0.018], m.brass);
     b.box([0.86, 0.64, 0.03], [0, 0.04, 0.024], m.darkOak);
     b.add(new PlaneGeometry(0.72, 0.5).translate(0, 0.36, 0.041), m.picture);
     for (const s of [-1, 1]) b.rod([s * 0.3, 0.7, 0.02], [0, 1.02, 0.03], 0.002, m.brass);
-  });
+  }));
 }
 
 /** The window: a thick outer wall, leaded lights, curtains and the garden beyond. */
@@ -267,7 +271,8 @@ function bay(b: Builder, m: furniture.Materials): void {
   b.rod([LEFT + 0.09, pole, far - 0.42], [LEFT + 0.09, pole, near + 0.42], 0.015, m.brass);
   for (const z of [far - 0.42, near + 0.42]) b.ball(0.032, [LEFT + 0.09, pole, z], m.brass);
   for (const z of [far - 0.19, near + 0.19])
-    b.at([LEFT + 0.1, 0.05, z], 0, () => furniture.curtain(b, m, 0.4, pole - 0.06));
+    b.at([LEFT + 0.1, 0.05, z], 0, () =>
+      b.part(z < middle ? "Curtain, far" : "Curtain, near", () => furniture.curtain(b, m, 0.4, pole - 0.06)));
 }
 
 /** Soft dark patches where furniture meets the floor. */
@@ -285,6 +290,20 @@ function shadows(spots: [x: number, z: number, width: number, depth: number][]):
 }
 
 const SUN = { from: [-7.4, 3.2, 1.6], to: [0, 0.95, -1.6] } as const;
+
+/**
+ * Where the garden picture hangs for Blender, which cannot let the sun through it: `sun`
+ * is the gap that the sunbeam needs at that distance. Sizes are in metres.
+ */
+export const GARDEN = (() => {
+  const beyond = 6;
+  const drift = (beyond * (SUN.from[2] - SUN.to[2])) / (SUN.to[0] - SUN.from[0]);
+  const room = 0.25;
+  return {
+    distance: LEFT - 0.17 - beyond, width: 15, height: 10,
+    sun: { far: WINDOW.far + drift - room, near: WINDOW.near + drift + room },
+  };
+})();
 
 /** The sun as a small, distant disc, and a second window behind the camera. */
 function daylight(scene: Scene): void {

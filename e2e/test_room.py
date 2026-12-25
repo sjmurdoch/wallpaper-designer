@@ -1,8 +1,11 @@
 """The room view. Timing is faked so that both paces are tested on any machine."""
 
 import io
+import json
 import re
+import struct
 import tomllib
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -98,6 +101,29 @@ def test_looking_around_and_saving(fast, app):
         assert np.asarray(image.convert("L")).std() > 20
 
 
+def test_export_to_blender(fast, app):
+    # Straight from the pattern view, so this opens the room too.
+    with app.expect_download(timeout=90_000) as info:
+        app.click("#export-blender")
+    expect(app.locator("#blender-note")).to_contain_text("glTF 2.0")
+    expect(app.locator("#room")).to_be_visible()
+    expect(app.locator("#export-blender")).to_be_enabled()
+    assert info.value.suggested_filename == "wallpaper-pmm-room.glb"
+    data = Path(info.value.path()).read_bytes()
+    magic, version, length, size, kind = struct.unpack_from("<4sIII4s", data)
+    assert (magic, version, length, kind) == (b"glTF", 2, len(data), b"JSON")
+    scene = json.loads(data[20 : 20 + size])
+    assert "Victoria and Albert Museum" in scene["asset"]["copyright"]
+    names = {node.get("name") for node in scene["nodes"]}
+    assert {"Morris chair", "Mantel clock", "Sun", "Firelight", "View from the app"} <= names
+    materials = {material["name"]: material for material in scene["materials"]}
+    assert "baseColorTexture" in materials["Wallpaper"]["pbrMetallicRoughness"]
+    # Blender ignores bump maps, so relief must be in normal maps.
+    assert "normalTexture" in materials["Hours body"]
+    assert "EXT_materials_bump" not in scene["extensionsUsed"]
+    assert {light["type"] for light in scene["extensions"]["KHR_lights_punctual"]["lights"]} == {"directional", "spot"}
+
+
 def test_room_without_webgl_says_so(page, site):
     page.add_init_script(
         "const get = HTMLCanvasElement.prototype.getContext;"
@@ -108,6 +134,8 @@ def test_room_without_webgl_says_so(page, site):
     page.locator("#tile-note").filter(has_text="Saves").wait_for()
     page.locator("input[name=view][value=room]").check()
     expect(page.locator("#room-loading")).to_contain_text("needs WebGL")
+    page.click("#export-blender")
+    expect(page.locator("#blender-note")).to_contain_text("needs WebGL")
     page.locator("input[name=view][value=pattern]").check()
     expect(page.locator("#preview")).to_be_visible()
 

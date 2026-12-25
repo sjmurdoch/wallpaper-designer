@@ -3,7 +3,7 @@ import {
   LatheGeometry, Matrix4, Mesh, Quaternion, SphereGeometry, Vector2, Vector3, type Material,
 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 export type Vec = readonly [number, number, number];
 
@@ -15,6 +15,30 @@ export type Vec = readonly [number, number, number];
 export class Builder {
   private readonly parts = new Map<Material, BufferGeometry[]>();
   private frame = new Matrix4();
+  /** Whole pieces of furniture, kept apart from the rest. */
+  private readonly pieces: Mesh[] = [];
+
+  /** With `separate`, each part is a mesh of its own, with several materials. */
+  constructor(private readonly separate = false) {}
+
+  /** Mark what is added inside `build` as one thing, which may be moved on its own. */
+  part(name: string, build: () => void): void {
+    if (!this.separate) return build();
+    const outer = new Map(this.parts);
+    this.parts.clear();
+    build();
+    const materials = [...this.parts.keys()];
+    const merged = materials.map((material) => mergeGeometries(this.parts.get(material) ?? []));
+    // Sharing corners makes for a smaller file, and meshes that are easier to edit.
+    const geometry = mergeVertices(mergeGeometries(merged, true).applyMatrix4(this.frame.clone().invert()));
+    geometry.userData.materials = materials;
+    const mesh = new Mesh(geometry, materials);
+    mesh.name = name;
+    mesh.applyMatrix4(this.frame);
+    this.pieces.push(mesh);
+    this.parts.clear();
+    for (const [material, geometries] of outer) this.parts.set(material, geometries);
+  }
 
   /** Place everything added inside `build` at a position, turned about the vertical. */
   at(position: Vec, degrees: number, build: () => void): void {
@@ -115,6 +139,7 @@ export class Builder {
       for (const g of geometries) g.dispose();
     }
     this.parts.clear();
+    if (this.pieces.length) group.add(...this.pieces);
     return group;
   }
 }

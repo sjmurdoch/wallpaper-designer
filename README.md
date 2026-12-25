@@ -19,6 +19,17 @@ Upload an image and turn it into a seamless repeating wallpaper. Everything runs
 
 The workflow tests, builds and deploys the site. The footer shows the commit it was built from, linked to GitHub. A local build with uncommitted changes is marked "(modified)".
 
+## Opening the room in Blender
+
+In the Export section, "Export to Blender" saves the furnished room, with your design on the walls, as a `.glb` file. It was tested with Blender 5.3.
+
+1. In a new Blender file, press A and then Delete to clear the starting cube, light and camera.
+2. Choose File > Import > glTF 2.0, and pick the file.
+3. Select "View from the app" in the list of objects, then choose View > Cameras > Set Active Object as Camera.
+4. In the render properties, set the render engine to Cycles, then choose Render > Render Image.
+
+Each piece of furniture is a separate object. Colours are a little softer than in the app, because Blender handles them differently. The photographs of the fireplace tiles are © Victoria and Albert Museum, London, and are for non-commercial use only. How the export works is described in `docs/PLAN-blender.md`.
+
 ## Develop
 
 Needs Node 22 or later, and [uv](https://docs.astral.sh/uv/) for the browser tests.

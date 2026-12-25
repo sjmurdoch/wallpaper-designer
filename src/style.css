@@ -103,7 +103,7 @@ input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: var
 input[type="color"] { width: 64px; height: 40px; padding: 3px; border: 1px solid #93a3a6; border-radius: 8px; background: #fff; cursor: pointer; }
 .check { display: flex; align-items: center; gap: 8px; min-height: 36px; cursor: pointer; }
 .checks { display: flex; flex-wrap: wrap; gap: 0 18px; }
-#save-tile, #save-wallpaper { width: 100%; }
+#save-tile, #save-wallpaper, #export-blender { width: 100%; }
 #save-specification, #load-specification { flex: 1; }
 #specification-note { overflow-wrap: anywhere; }
 .buttons { display: flex; gap: 8px; margin-bottom: 8px; }

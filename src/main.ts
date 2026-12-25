@@ -600,6 +600,27 @@ function roomNote(): string {
   return !pace.live && room.slowed ? "Live updates were slow, so they are now off." : "";
 }
 
+/** Save the furnished room for Blender, opening it first if need be. */
+async function exportForBlender(): Promise<void> {
+  const button = $<HTMLButtonElement>("export-blender");
+  const say = (text: string) => ($("blender-note").textContent = text);
+  const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  button.disabled = true;
+  say("Preparing the room for Blender…");
+  try {
+    if (viewing !== "room") document.querySelector<HTMLInputElement>("input[name=view][value=room]")?.click();
+    // This also lets the message appear before the page is busy.
+    do await pause(50);
+    while (room.state === "loading");
+    saveBlob(await room.exportForBlender(), "room", "glb");
+    say("Saved. In Blender, clear the starting objects, then choose File > Import > glTF 2.0.");
+  } catch (error) {
+    console.warn("The room could not be exported", error);
+    say(room.state === "failed" ? "The room needs WebGL, which this browser does not have turned on." : "The room could not be exported.");
+  }
+  button.disabled = false;
+}
+
 function bindRoom(): void {
   for (const input of document.querySelectorAll<HTMLInputElement>("input[name=view]"))
     input.addEventListener("change", () => {
@@ -626,6 +647,7 @@ function bindRoom(): void {
     const suffix = room.photoShown ? "room-photo" : "room";
     room.save((blob) => saveBlob(blob, suffix));
   });
+  $("export-blender").addEventListener("click", () => void exportForBlender());
 }
 
 // ---------------------------------------------------------------- Images in

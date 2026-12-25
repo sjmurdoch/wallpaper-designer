@@ -177,6 +177,16 @@ export class RoomController {
     this.options.canvas.toBlob(done, "image/png");
   }
 
+  /** The room with the current design and view, as a file for Blender. */
+  async exportForBlender(): Promise<Blob> {
+    const paper = this.options.paper();
+    if (!paper || !this.view) throw new Error("There is no room to export yet");
+    // Puts the camera where it was last asked to be.
+    if (!this.photo) this.draw();
+    const { exportRoom } = await import("./blender");
+    return exportRoom(paper, this.view.camera);
+  }
+
   private dropPhoto(): void {
     this.photoRun++;
     this.photo = null;
