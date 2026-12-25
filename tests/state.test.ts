@@ -11,6 +11,11 @@ describe("sanitize", () => {
     expect(sanitize(JSON.parse(JSON.stringify(design)))).toEqual(design);
   });
 
+  it("keeps part of the image when opposite trims overlap", () => {
+    const { cropLeft, cropRight } = sanitize({ cropLeft: 0.8, cropRight: 0.8 });
+    expect(cropLeft + cropRight).toBeLessThanOrEqual(0.95 + 1e-9);
+  });
+
   it("clamps numbers and rejects bad values", () => {
     const design = sanitize({
       zoom: 1e9, rotation: NaN, steps: 2.6, tiling: "nope", background: "red", flipX: "yes",

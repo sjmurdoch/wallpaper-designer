@@ -1,9 +1,10 @@
 import "@fontsource-variable/hanken-grotesk";
 import "./style.css";
+import { NO_CROP, SIDES, dragCrop, grab, isCropped, pickCrop, trim, type Crop, type Side } from "./crop";
 import { apply, bounds, invert, type Point } from "./geometry";
 import {
-  Motif, context, createCanvas, fillWithTile, layoutFor, placement,
-  renderTile, safeScale, strokeOutline, toSource, trace,
+  Motif, context, createCanvas, cropped, fillWithTile, layoutFor, placement,
+  recolored, renderTile, safeScale, strokeOutline, toSource, trace,
 } from "./render";
 import sampleUrl from "./sample.svg?url";
 import {
@@ -27,14 +28,18 @@ let design = loadDesign();
 const history = new History<Design>(design);
 let source: HTMLCanvasElement | null = null;
 let fileName = "wallpaper";
+let colored: HTMLCanvasElement | null = null;
+let colorKey = "";
 let motif: Motif | null = null;
-let motifKey = "";
+let cropKey = "";
+let cropping = false;
 
 // ---------------------------------------------------------------- Saved settings
 
 function loadDesign(): Design {
   try {
-    return sanitize(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null"));
+    // The crop suited an image that is no longer here.
+    return { ...sanitize(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null")), ...NO_CROP };
   } catch {
     return { ...DEFAULTS };
   }
@@ -64,6 +69,12 @@ const degrees = (v: number) => `${Math.round(v)}°`;
 const pixels = (v: number) => `${Math.round(v)} px`;
 
 const SLIDERS: Record<string, Slider[]> = {
+  "crop-controls": [
+    { key: "cropLeft", label: "Trim left", step: 0.01, format: percent },
+    { key: "cropRight", label: "Trim right", step: 0.01, format: percent },
+    { key: "cropTop", label: "Trim top", step: 0.01, format: percent },
+    { key: "cropBottom", label: "Trim bottom", step: 0.01, format: percent },
+  ],
   "cell-controls": [{ key: "proportion", label: "Cell height", log: true, format: percent }],
   "transform-controls": [
     { key: "zoom", label: "Zoom", log: true, format: percent },
@@ -105,7 +116,12 @@ function bindSlider(input: HTMLInputElement, output: HTMLOutputElement, slider: 
   input.step = String(log ? 0.01 : (slider.step ?? 1));
   input.addEventListener("input", () => {
     const value = log ? 2 ** Number(input.value) : Number(input.value);
-    change({ [key]: clamp(value, LIMITS[key]) }, false);
+    change(
+      SIDES.includes(key as Side)
+        ? trim(design, key as Side, value)
+        : { [key]: clamp(value, LIMITS[key]) },
+      false,
+    );
   });
   input.addEventListener("change", commit);
   input.title = "Double-click to reset";
@@ -165,8 +181,13 @@ function buildControls(): void {
     $("steps-field").hidden = !tiling.hasOffset;
     $("cell-controls").hidden = !tiling.freeAspect;
     $("edge-field").hidden = design.mode === "stamp";
-    $("source-hint").textContent =
-      design.mode === "fill"
+    $("crop").textContent = cropping ? "Finish cropping" : "Crop image";
+    $("crop").setAttribute("aria-pressed", String(cropping));
+    $("crop-controls").hidden = !cropping;
+    $("clear-crop").hidden = !isCropped(design);
+    $("source-hint").textContent = cropping
+      ? "Drag an edge or corner to crop, or drag inside to move the crop."
+      : design.mode === "fill"
         ? "Drag to choose which part repeats. Scroll to zoom."
         : "The whole image is stamped in every cell. Drag to move it.";
     $<HTMLButtonElement>("undo").disabled = !history.canUndo;
@@ -221,10 +242,16 @@ function refresh(): void {
 
 function currentMotif(): Motif | null {
   if (!source) return null;
-  const key = [design.hue, design.saturation, design.brightness, design.contrast].join();
-  if (!motif || key !== motifKey) {
-    motif = new Motif(source, design);
-    motifKey = key;
+  const colors = [design.hue, design.saturation, design.brightness, design.contrast].join();
+  if (!colored || colors !== colorKey) {
+    colored = recolored(source, design);
+    colorKey = colors;
+    motif = null;
+  }
+  const crop = Object.values(pickCrop(design)).join();
+  if (!motif || crop !== cropKey) {
+    motif = new Motif(cropped(colored, design));
+    cropKey = crop;
   }
   return motif;
 }
@@ -274,6 +301,10 @@ function drawThumbnails(image: Motif): void {
 function drawSource(image: Motif, dpr: number): void {
   const width = sourceView.clientWidth;
   if (!width) return;
+  if (cropping && colored) {
+    drawCropEditor(colored, width, dpr);
+    return;
+  }
   const fit = Math.min(width / image.width, 240 / image.height) * 0.94;
   const height = Math.round(image.height * fit / 0.94);
   sourceView.style.height = `${height}px`;
@@ -304,6 +335,107 @@ function drawSource(image: Motif, dpr: number): void {
   strokeOutline(ctx, 2 * dpr);
 }
 
+/** Where the whole image sits in the crop editor, in CSS pixels. */
+let editor = { x: 0, y: 0, width: 1, height: 1 };
+
+function drawCropEditor(image: HTMLCanvasElement, width: number, dpr: number): void {
+  const margin = 12;
+  const fit = Math.min((width - 2 * margin) / image.width, 260 / image.height);
+  editor = {
+    x: (width - image.width * fit) / 2, y: margin,
+    width: image.width * fit, height: image.height * fit,
+  };
+  const height = Math.round(editor.height + 2 * margin);
+  sourceView.style.height = `${height}px`;
+  sourceView.width = Math.round(width * dpr);
+  sourceView.height = Math.round(height * dpr);
+  const ctx = context(sourceView);
+  ctx.scale(dpr, dpr);
+  ctx.fillStyle = design.background;
+  ctx.fillRect(0, 0, width, height);
+  ctx.drawImage(image, editor.x, editor.y, editor.width, editor.height);
+
+  const left = editor.x + design.cropLeft * editor.width;
+  const right = editor.x + (1 - design.cropRight) * editor.width;
+  const top = editor.y + design.cropTop * editor.height;
+  const bottom = editor.y + (1 - design.cropBottom) * editor.height;
+  ctx.beginPath();
+  ctx.rect(0, 0, width, height);
+  ctx.rect(left, top, right - left, bottom - top);
+  ctx.fillStyle = "rgba(10, 24, 28, 0.62)";
+  ctx.fill("evenodd");
+  ctx.beginPath();
+  ctx.rect(left, top, right - left, bottom - top);
+  strokeOutline(ctx, 1.5 * dpr);
+
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = "#fff";
+  ctx.strokeStyle = "rgba(20, 16, 24, 0.75)";
+  ctx.lineWidth = 1;
+  const middle = [(left + right) / 2, (top + bottom) / 2];
+  for (const x of [left, middle[0], right])
+    for (const y of [top, middle[1], bottom]) {
+      if (x === middle[0] && y === middle[1]) continue;
+      ctx.beginPath();
+      ctx.rect(x - 5, y - 5, 10, 10);
+      ctx.fill();
+      ctx.stroke();
+    }
+}
+
+function grabAt(event: PointerEvent): Side[] | null {
+  const box = sourceView.getBoundingClientRect();
+  const reach = event.pointerType === "touch" ? 24 : 12;
+  return grab(
+    design,
+    (event.clientX - box.left - editor.x) / editor.width,
+    (event.clientY - box.top - editor.y) / editor.height,
+    reach / editor.width,
+    reach / editor.height,
+  );
+}
+
+function cropCursor(sides: Side[] | null): string {
+  if (!sides) return "default";
+  if (sides.length === 0) return "move";
+  if (sides.length === 1) return /Left|Right/.test(sides[0]) ? "ew-resize" : "ns-resize";
+  const falling = sides.includes("cropLeft") === sides.includes("cropTop");
+  return falling ? "nwse-resize" : "nesw-resize";
+}
+
+function bindCrop(): void {
+  let start: { x: number; y: number; crop: Crop; sides: Side[] } | null = null;
+  sourceView.addEventListener("pointerdown", (event) => {
+    if (!cropping || event.button !== 0 || !event.isPrimary) return;
+    const sides = grabAt(event);
+    if (!sides) return;
+    sourceView.setPointerCapture(event.pointerId);
+    start = { x: event.clientX, y: event.clientY, crop: pickCrop(design), sides };
+  });
+  sourceView.addEventListener("pointermove", (event) => {
+    if (!cropping || !event.isPrimary) return;
+    if (!start) {
+      sourceView.style.cursor = cropCursor(grabAt(event));
+      return;
+    }
+    const dx = (event.clientX - start.x) / editor.width;
+    const dy = (event.clientY - start.y) / editor.height;
+    change(dragCrop(start.crop, start.sides, dx, dy), false);
+  });
+  const end = () => {
+    if (start) commit();
+    start = null;
+  };
+  sourceView.addEventListener("pointerup", end);
+  sourceView.addEventListener("pointercancel", end);
+  $("crop").addEventListener("click", () => {
+    cropping = !cropping;
+    sourceView.style.cursor = "";
+    refresh();
+  });
+  $("clear-crop").addEventListener("click", () => change({ ...NO_CROP }));
+}
+
 // ---------------------------------------------------------------- Moving the image
 
 /** Move the image by an offset in tiling units. */
@@ -321,10 +453,11 @@ function nudge(dx: number, dy: number, image: Motif): void {
 function onDrag(
   canvas: HTMLCanvasElement,
   move: (dx: number, dy: number, image: Motif) => void,
+  enabled = () => true,
 ): void {
   let last: Point | null = null;
   canvas.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0 || !event.isPrimary) return;
+    if (event.button !== 0 || !event.isPrimary || !enabled()) return;
     canvas.setPointerCapture(event.pointerId);
     last = [event.clientX, event.clientY];
   });
@@ -342,13 +475,14 @@ function onDrag(
   canvas.addEventListener("pointercancel", end);
 }
 
-function onZoom(canvas: HTMLCanvasElement, direction: number): void {
+function onZoom(canvas: HTMLCanvasElement, enabled = () => true): void {
   let timer = 0;
   canvas.addEventListener(
     "wheel",
     (event) => {
+      if (!enabled()) return;
       event.preventDefault();
-      const zoom = design.zoom * 2 ** ((direction * clamp(event.deltaY, [-60, 60])) / 300);
+      const zoom = design.zoom * 2 ** (-clamp(event.deltaY, [-60, 60]) / 300);
       change({ zoom: clamp(zoom, LIMITS.zoom) }, false);
       window.clearTimeout(timer);
       timer = window.setTimeout(commit, 250);
@@ -370,9 +504,9 @@ function bindCanvases(): void {
     // In fill mode the outline follows the pointer, so the image goes the other way.
     const sign = design.mode === "fill" ? -1 : 1;
     nudge(sign * (m[0] * ix + m[2] * iy), sign * (m[1] * ix + m[3] * iy), image);
-  });
-  onZoom(preview, -1);
-  onZoom(sourceView, -1);
+  }, () => !cropping);
+  onZoom(preview);
+  onZoom(sourceView, () => !cropping);
 }
 
 // ---------------------------------------------------------------- Images in
@@ -390,7 +524,7 @@ async function loadImage(url: string): Promise<HTMLCanvasElement> {
 
 function useSource(canvas: HTMLCanvasElement): void {
   source = canvas;
-  motif = null;
+  colored = null;
   thumbnailKey = "";
   refresh();
 }
@@ -401,9 +535,9 @@ async function openFile(file: File): Promise<void> {
     const canvas = await loadImage(url);
     fileName = file.name.replace(/\.[^.]*$/, "") || "wallpaper";
     showMessage("");
-    // Start the new image centred and unrotated, but keep the tiling and colours.
+    // Start the new image whole, centred and unrotated, but keep the tiling and colours.
     const { zoom, rotation, x, y, stretch, skewX, skewY, flipX, flipY } = DEFAULTS;
-    change({ zoom, rotation, x, y, stretch, skewX, skewY, flipX, flipY });
+    change({ zoom, rotation, x, y, stretch, skewX, skewY, flipX, flipY, ...NO_CROP });
     useSource(canvas);
   } catch {
     showMessage(`Could not open ${file.name}. Try a PNG, JPEG, WebP, GIF or SVG image.`);
@@ -540,6 +674,7 @@ function showRevision(): void {
 
 buildControls();
 bindCanvases();
+bindCrop();
 bindInputs();
 bindExports();
 bindToolbar();

@@ -179,3 +179,37 @@ def test_layout_fits(app, width):
     assert toolbar["x"] >= 0 and toolbar["x"] + toolbar["width"] <= width
     app.locator("#save-wallpaper").scroll_into_view_if_needed()
     expect(app.locator("#save-wallpaper")).to_be_in_viewport()
+
+
+def test_cropping_keeps_only_the_chosen_part(app):
+    upload_and_wait(app, gradient())
+    choose(app, "grid")
+    app.click("#crop")
+    view = app.locator("#source")
+    box = view.bounding_box()
+    # Drag the left edge to the middle of the image.
+    y = box["y"] + box["height"] / 2
+    app.mouse.move(box["x"] + 12, y)
+    app.mouse.down()
+    app.mouse.move(box["x"] + box["width"] / 2, y, steps=4)
+    app.mouse.up()
+    expect(app.locator("output[for=cropLeft]")).to_have_text("50%")
+    app.click("#crop")
+    _, tile = save(app)
+    height, width = tile.shape[:2]
+    assert height / width == pytest.approx(300 / 200, abs=0.02)
+    # Red rises from left to right across the original.
+    assert tile[height // 2, 30:-30, 0].min() >= 125
+
+    app.click("#clear-crop")
+    _, tile = save(app)
+    assert tile.shape[0] / tile.shape[1] == pytest.approx(300 / 400, abs=0.01)
+    app.click("#undo")
+    expect(app.locator("#clear-crop")).to_be_visible()
+
+
+def test_crop_sliders_cannot_remove_the_whole_image(app):
+    app.click("#crop")
+    set_slider(app, "cropTop", 0.9)
+    set_slider(app, "cropBottom", 0.9)
+    expect(app.locator("output[for=cropBottom]")).to_have_text("5%")

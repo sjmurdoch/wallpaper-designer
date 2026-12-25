@@ -37,6 +37,11 @@
         <h2>Image</h2>
         <canvas id="source" role="img" aria-label="Your image, with an outline around the part that repeats"></canvas>
         <p class="hint" id="source-hint"></p>
+        <div class="buttons">
+          <button id="crop" type="button" aria-pressed="false" aria-controls="crop-controls">Crop image</button>
+          <button id="clear-crop" type="button">Clear crop</button>
+        </div>
+        <div id="crop-controls" hidden></div>
       </section>
 
       <section>

@@ -1,7 +1,8 @@
 import type { ColorSettings } from "./color";
+import { MIN_REMAINING, NO_CROP, SIDES, trim, type Crop } from "./crop";
 import { TILINGS } from "./tilings";
 
-export interface Design extends ColorSettings {
+export interface Design extends ColorSettings, Crop {
   tiling: string;
   /** Drop or brick shift, as 1/steps. */
   steps: number;
@@ -32,6 +33,7 @@ export const DEFAULTS: Readonly<Design> = {
   flipX: false, flipY: false,
   hue: 0, saturation: 1, brightness: 1, contrast: 1,
   background: "#12363f", transparent: false, size: 180,
+  ...NO_CROP,
 };
 
 /** Limits shared by the sliders, saved settings and the randomiser. */
@@ -40,6 +42,8 @@ export const LIMITS = {
   x: [-1, 1], y: [-1, 1], stretch: [0.4, 2.5], skewX: [-50, 50], skewY: [-50, 50],
   hue: [-180, 180], saturation: [0, 2.5], brightness: [0.3, 2], contrast: [0.3, 2],
   size: [40, 600],
+  cropLeft: [0, 1 - MIN_REMAINING], cropRight: [0, 1 - MIN_REMAINING],
+  cropTop: [0, 1 - MIN_REMAINING], cropBottom: [0, 1 - MIN_REMAINING],
 } as const satisfies Partial<Record<keyof Design, readonly [number, number]>>;
 
 export type NumericKey = keyof typeof LIMITS;
@@ -56,6 +60,8 @@ export function sanitize(input: unknown): Design {
     if (typeof value === "number" && Number.isFinite(value)) design[key] = clamp(value, LIMITS[key]);
   }
   design.steps = Math.round(design.steps);
+  // Opposite trims are valid alone but can still overlap.
+  for (const side of SIDES) Object.assign(design, trim(design, side, design[side]));
   for (const key of ["flipX", "flipY", "transparent"] as const)
     if (typeof raw[key] === "boolean") design[key] = raw[key];
   if (TILINGS.some((t) => t.id === raw.tiling)) design.tiling = raw.tiling as string;
@@ -66,7 +72,7 @@ export function sanitize(input: unknown): Design {
   return design;
 }
 
-/** A new tiling and image placement. Colour, size and mode are left alone. */
+/** A new tiling and image placement. Colour, crop, size and mode are left alone. */
 export function randomize(design: Design, random: () => number = Math.random): Design {
   const between = (low: number, high: number) => low + random() * (high - low);
   const others = TILINGS.filter((t) => t.id !== design.tiling);

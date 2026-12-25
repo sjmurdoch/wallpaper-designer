@@ -1,4 +1,5 @@
-import { colorMatrix, isNeutral, recolor } from "./color";
+import { colorMatrix, isNeutral, recolor, type ColorSettings } from "./color";
+import { isCropped, type Crop } from "./crop";
 import {
   apply, bounds, compose, determinant, expand, multiply, rotate, scale, skew, translate,
   type Matrix, type Point,
@@ -36,8 +37,32 @@ export function toSource(image: HTMLImageElement): HTMLCanvasElement {
   return canvas;
 }
 
+/** A recoloured copy, or the same canvas if there is nothing to change. */
+export function recolored(source: HTMLCanvasElement, colors: ColorSettings): HTMLCanvasElement {
+  if (isNeutral(colors)) return source;
+  const canvas = createCanvas(source.width, source.height);
+  const ctx = context(canvas);
+  ctx.drawImage(source, 0, 0);
+  const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  recolor(pixels.data, colorMatrix(colors));
+  ctx.putImageData(pixels, 0, 0);
+  return canvas;
+}
+
+/** The part of an image inside the crop, in whole pixels. */
+export function cropped(source: HTMLCanvasElement, crop: Crop): HTMLCanvasElement {
+  if (!isCropped(crop)) return source;
+  const left = Math.round(crop.cropLeft * source.width);
+  const top = Math.round(crop.cropTop * source.height);
+  const right = Math.round((1 - crop.cropRight) * source.width);
+  const bottom = Math.round((1 - crop.cropBottom) * source.height);
+  const canvas = createCanvas(right - left, bottom - top);
+  context(canvas).drawImage(source, -left, -top);
+  return canvas;
+}
+
 /**
- * The recoloured image, with half-size copies made on demand. Canvas patterns
+ * The image to repeat, with half-size copies made on demand. Canvas patterns
  * do not filter well when shrunk, so drawing starts from a copy near the final size.
  */
 export class Motif {
@@ -46,19 +71,10 @@ export class Motif {
   private readonly levels: HTMLCanvasElement[];
   private readonly mirrored = new Map<number, HTMLCanvasElement>();
 
-  constructor(source: HTMLCanvasElement, design: Design) {
-    this.width = source.width;
-    this.height = source.height;
-    this.levels = [source];
-    if (!isNeutral(design)) {
-      const canvas = createCanvas(source.width, source.height);
-      const ctx = context(canvas);
-      ctx.drawImage(source, 0, 0);
-      const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      recolor(pixels.data, colorMatrix(design));
-      ctx.putImageData(pixels, 0, 0);
-      this.levels = [canvas];
-    }
+  constructor(image: HTMLCanvasElement) {
+    this.width = image.width;
+    this.height = image.height;
+    this.levels = [image];
   }
 
   /** Index of the smallest copy that still has enough detail for `scale`. */
