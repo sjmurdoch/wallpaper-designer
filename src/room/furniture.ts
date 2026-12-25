@@ -108,6 +108,7 @@ export function morrisChair(b: Builder, m: Materials): void {
   for (const x of [-0.27, 0.27]) b.ball(0.03, [x, 1.18, -0.625], m.darkOak);
 }
 
+/** A small round table on a turned pillar. */
 export function table(b: Builder, m: Materials): void {
   b.turned([[0, 0.67], [0.36, 0.67], [0.38, 0.685], [0.38, 0.7], [0, 0.7]], [0, 0, 0], m.oak, 48);
   b.turned(
@@ -119,6 +120,38 @@ export function table(b: Builder, m: Materials): void {
       b.box([0.05, 0.05, 0.34], [0, 0.09, 0.17], m.oak, [0.3, 0, 0]);
       b.ball(0.032, [0, 0.032, 0.33], m.oak);
     });
+}
+
+/** An oak writing table: plain boards, slatted ends and pegged tenons, left on show. */
+export function writingTable(b: Builder, m: Materials): void {
+  const [w, d] = [0.54, 0.27];
+  b.box([1.28, 0.032, 0.68], [0, 0.72, 0], m.darkOak);
+  for (const x of [-w, w]) {
+    for (const z of [-d, d]) b.box([0.062, 0.72, 0.062], [x, 0, z], m.darkOak);
+    b.box([0.03, 0.1, 2 * d], [x, 0.61, 0], m.darkOak);
+    b.box([0.034, 0.06, 2 * d], [x, 0.13, 0], m.darkOak);
+    for (let i = -2; i <= 2; i++) b.box([0.014, 0.42, 0.045], [x, 0.19, i * 0.085], m.darkOak);
+    // The stretcher runs through each end and is held by a peg.
+    const s = Math.sign(x);
+    b.box([0.09, 0.036, 0.07], [x + s * 0.045, 0.142, 0], m.darkOak);
+    b.box([0.016, 0.085, 0.024], [x + s * 0.045, 0.118, 0], m.oak);
+  }
+  b.box([2 * w, 0.03, 0.13], [0, 0.145, 0], m.darkOak);
+  b.box([2 * w, 0.12, 0.024], [0, 0.6, -d], m.darkOak);
+  b.box([2 * w, 0.12, 0.024], [0, 0.6, d], m.darkOak);
+  for (const x of [-0.25, 0.25]) {
+    b.box([0.42, 0.09, 0.012], [x, 0.615, d + 0.016], m.darkOak);
+    b.box([0.07, 0.022, 0.006], [x, 0.65, d + 0.024], m.brass);
+    b.rod([x - 0.025, 0.65, d + 0.034], [x + 0.025, 0.65, d + 0.034], 0.004, m.brass);
+  }
+}
+
+/** Paper on a blotter, with an inkwell and pen. */
+export function writingThings(b: Builder, m: Materials): void {
+  b.box([0.44, 0.005, 0.32], [0, 0, 0], m.velvet);
+  b.at([0.02, 0.005, 0.01], 7, () => b.box([0.2, 0.003, 0.26], [0, 0, 0], m.cream));
+  b.turned([[0, 0], [0.034, 0], [0.036, 0.03], [0.02, 0.045], [0.022, 0.055], [0, 0.055]], [0.29, 0, -0.1], m.china);
+  b.rod([0.05, 0.012, 0.09], [0.15, 0.014, -0.05], 0.004, m.ebonised);
 }
 
 export function oilLamp(b: Builder, m: Materials): void {

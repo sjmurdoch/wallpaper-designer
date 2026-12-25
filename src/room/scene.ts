@@ -39,11 +39,17 @@ export function createRoom(wallpaper: Material, photo = false): Scene {
   bay(b, m);
 
   b.at([-1.4, 0, -0.6], 48, () => furniture.morrisChair(b, m));
-  b.at([1.25, 0, -0.55], -42, () => furniture.sussexChair(b, m));
-  b.at([1.95, 0, -1.35], 0, () => {
+  // The writing table fills the alcove, with its chair drawn back from it.
+  b.at([1.78, 0, -1.9], 0, () => {
+    furniture.writingTable(b, m);
+    b.at([-0.12, 0.752, 0.1], 0, () => furniture.writingThings(b, m));
+    b.at([0.24, 0.752, -0.16], 0, () => furniture.oilLamp(b, m));
+    b.at([-0.48, 0.752, -0.14], 12, () => furniture.books(b, m));
+  });
+  b.at([1.55, 0, -1.0], 152, () => furniture.sussexChair(b, m));
+  b.at([2.15, 0, 0.75], 0, () => {
     furniture.table(b, m);
-    b.at([-0.08, 0.7, -0.06], 0, () => furniture.oilLamp(b, m));
-    b.at([0.14, 0.7, 0.14], 25, () => furniture.books(b, m));
+    b.at([0, 0.7, 0], 0, () => furniture.vase(b, m, 0.8));
   });
   b.at([-1.95, 0, -1.95], 0, () => furniture.plant(b, m));
   if (photo) {
@@ -65,8 +71,8 @@ export function createRoom(wallpaper: Material, photo = false): Scene {
 
   scene.add(
     shadows([
-      [-1.4, -0.6, 1.25, 1.25], [1.25, -0.55, 0.75, 0.75], [1.95, -1.35, 0.95, 0.95],
-      [-1.95, -1.95, 0.65, 0.65], [0, -1.7, 2.1, 0.75],
+      [-1.4, -0.6, 1.25, 1.25], [1.55, -1.0, 0.75, 0.75], [2.15, 0.75, 0.95, 0.95],
+      [-1.95, -1.95, 0.65, 0.65], [1.78, -1.9, 1.6, 1], [0, -1.7, 2.1, 0.75],
     ]),
   );
   lights(scene);
@@ -311,5 +317,5 @@ function lights(scene: Scene): void {
   // Daylight spreading from the window, the fire, and the lamp.
   point("#fff0d2", 5, 7, [LEFT + 0.8, 1.7, -0.7]);
   point("#ff7a30", 1.3, 3.2, [0, 0.45, BREAST.z + 0.45]);
-  point("#ffc47a", 1.5, 3, [1.87, 1.12, -1.3]);
+  point("#ffc47a", 1.5, 3, [2.02, 1.17, -1.8]);
 }

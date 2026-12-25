@@ -7,8 +7,8 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { createRoom } from "./scene";
 import { hang, type Paper } from "./wallpaper";
 
-const TARGET = new Vector3(-0.45, 1.24, -1.3);
-const HOME = { turn: 27, tilt: 4, distance: 4.4 };
+const TARGET = new Vector3(0, 1.2, -1.3);
+const HOME = { turn: 21, tilt: 4, distance: 4.6 };
 const RANGE = { turn: [-22, 40], tilt: [-6, 20], distance: [1.9, 4.6] } as const;
 
 const limit = (value: number, [low, high]: readonly [number, number]) =>
