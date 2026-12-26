@@ -1,0 +1,39 @@
+{
+  "app": "wallpaper-designer",
+  "version": 1,
+  "exportedAt": "2026-12-26T12:00:00.000Z",
+  "data": [
+    {
+      "id": "a1",
+      "name": "Hall",
+      "image": "ferns.png",
+      "design": {
+        "tiling": "pmm",
+        "steps": 2,
+        "proportion": 1,
+        "mode": "fill",
+        "edge": "mirror",
+        "zoom": 1,
+        "rotation": 0,
+        "x": 0,
+        "y": 0,
+        "stretch": 1,
+        "skewX": 0,
+        "skewY": 0,
+        "flipX": false,
+        "flipY": false,
+        "hue": 90,
+        "saturation": 1,
+        "brightness": 1,
+        "contrast": 1,
+        "background": "#12363f",
+        "transparent": false,
+        "size": 180,
+        "cropLeft": 0.1,
+        "cropRight": 0,
+        "cropTop": 0,
+        "cropBottom": 0
+      }
+    }
+  ]
+}

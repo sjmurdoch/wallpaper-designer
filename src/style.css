@@ -141,6 +141,8 @@ footer a { color: #fff; }
 }
 #sync input[type="text"] { width: 100%; }
 #sync summary { min-height: 40px; padding: 8px 0; cursor: pointer; }
+#saved-data { display: flex; flex-wrap: wrap; gap: 8px; }
+#saved-data p { flex-basis: 100%; margin: 0; }
 #sync ul { display: block; padding-left: 20px; list-style: disc; }
 #sync ul li { display: list-item; }
 .sync-digits { margin: 8px 0; font-size: 28px; font-weight: 700; letter-spacing: 0.1em; }

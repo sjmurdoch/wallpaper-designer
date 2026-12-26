@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
-import { fromPlain, readSaved, toPlain, withDesign } from "../src/saved";
+import { readFileSync } from "node:fs";
+import { createStore } from "../kit/src/data";
+import { format, fromPlain, readSaved, toPlain, withDesign, withNewIds } from "../src/saved";
 import { DEFAULTS } from "../src/state";
 
 const blue = { ...DEFAULTS, hue: 90, cropLeft: 0.1 };
@@ -23,4 +25,21 @@ test("damaged data loses only what cannot be read", () => {
   const [only, ...rest] = readSaved([null, { id: 1, name: "x" }, { id: "a", name: "A", design: { hue: 9999 } }]);
   expect(rest).toEqual([]);
   expect(only).toEqual({ id: "a", name: "A", image: "", design: { ...DEFAULTS, hue: 180 } });
+});
+
+const files = createStore(format, {} as Storage);
+
+test("an export comes back as it was, from every released version", () => {
+  const saved = withDesign([], "Hall", "ferns.png", blue);
+  expect(files.readExport(files.exportText(saved)).data).toEqual(saved);
+  const v1 = files.readExport(readFileSync(new URL("fixtures/export-v1.json", import.meta.url), "utf8")).data;
+  expect(v1).toEqual([{ id: "a1", name: "Hall", image: "ferns.png", design: blue }]);
+  expect(() => files.readExport('{"app":"wallpaper-designer","version":1,"data":{}}')).toThrow("damaged");
+});
+
+test("an imported design that was deleted gets a new ID, and one that is here keeps its own", () => {
+  const [here] = withDesign([], "Hall", "", blue);
+  const [kept, back] = withNewIds([here, { ...here, id: "gone" }], [here]);
+  expect(kept).toEqual(here);
+  expect(back.id).not.toBe("gone");
 });

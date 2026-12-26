@@ -34,6 +34,8 @@ jobs:
       - run: npm test
       # Stamps the checked-out commit into the footer.
       - run: npm run build
+      # Everything, gzipped. All but about 20 kB is loaded only for the room, photos or sync.
+      - run: node kit/scripts/check-size.mjs dist 620
       - run: uv run --project e2e playwright install --with-deps chromium
       - run: npm run e2e
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1

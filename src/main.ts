@@ -905,7 +905,11 @@ bindInputs();
 bindExports();
 bindToolbar();
 bindRoom();
-bindSaved($("saved"), { current: () => ({ design, image: original.name }), load: openSaved });
+bindSaved($("saved"), {
+  current: () => ({ design, image: original.name }),
+  load: openSaved,
+  forget: () => localStorage.removeItem(STORAGE_KEY),
+});
 showRevision();
 refresh();
 new ResizeObserver(refresh).observe(preview);

@@ -1,3 +1,5 @@
+import { showDataControls } from "../kit/src/data-controls.ts";
+import { createStore, type DataFormat, type Store } from "../kit/src/data.ts";
 import { ask } from "../kit/src/dom.ts";
 import type { Host } from "../kit/src/sync/host.ts";
 import { wasOn, watchLinks, type Link } from "../kit/src/sync/link.ts";
@@ -36,6 +38,21 @@ export function readSaved(input: unknown): Saved[] {
     .sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1));
 }
 
+/** The exported file, with a version so that a later version of the app can still read it. */
+export const format: DataFormat<Saved[]> = {
+  app: APP,
+  version: 1,
+  migrations: {},
+  validate(data) {
+    if (!Array.isArray(data)) throw new Error("not a list of designs");
+    return readSaved(data);
+  },
+};
+
+/** With new IDs for those not here now, as a design that was deleted stays deleted on every device. */
+export const withNewIds = (designs: Saved[], current: Saved[]): Saved[] =>
+  designs.map((item) => (current.some(({ id }) => id === item.id) ? item : { ...item, id: crypto.randomUUID() }));
+
 /** The list with this design in it, in place of any with the same name. */
 export function withDesign(saved: Saved[], name: string, image: string, design: Design): Saved[] {
   const old = saved.find((item) => item.name.toLowerCase() === name.toLowerCase());
@@ -50,6 +67,8 @@ export function withDesign(saved: Saved[], name: string, image: string, design: 
 export function bindSaved(section: HTMLElement, options: {
   current: () => { design: Design; image: string };
   load: (saved: Saved) => void;
+  /** Deletes the design being worked on from this browser. */
+  forget: () => void;
 }): void {
   const part = <T extends HTMLElement>(selector: string) => section.querySelector<T>(selector)!;
   const [form, name, list, note] = [part("form"), part<HTMLInputElement>("#design-name"), part("ul"), part("#saved-note")];
@@ -57,6 +76,7 @@ export function bindSaved(section: HTMLElement, options: {
   let saved: Saved[] = [];
   let host: Host<Saved[]> | undefined;
   let opening: Promise<void> | undefined;
+  const describe = ({ length }: Saved[]) => (length === 1 ? "1 design" : `${length} designs`);
 
   const say = (text: string) => { note.textContent = text; };
 
@@ -132,7 +152,7 @@ export function bindSaved(section: HTMLElement, options: {
         fromPlain,
         current: () => saved,
         isEmpty: (designs) => !designs.length,
-        describe: (designs) => (designs.length === 1 ? "1 design" : `${designs.length} designs`),
+        describe,
         combine: async (mine, shared) =>
           [...shared, ...mine.filter((item) => !shared.some(({ id }) => id === item.id))],
         show(designs) {
@@ -145,14 +165,7 @@ export function bindSaved(section: HTMLElement, options: {
           saved = designs;
           show();
         },
-        exportCopy() {
-          const file = new Blob([JSON.stringify(saved, null, 2)], { type: "application/json" });
-          const anchor = document.createElement("a");
-          anchor.href = URL.createObjectURL(file);
-          anchor.download = "wallpaper-designs.json";
-          anchor.click();
-          window.setTimeout(() => URL.revokeObjectURL(anchor.href), 60_000);
-        },
+        exportCopy: () => part("#saved-data button").click(),
       }, link);
       sync.replaceChildren(host.section);
       form.inert = false;
@@ -163,6 +176,36 @@ export function bindSaved(section: HTMLElement, options: {
     }
   }
   const start = (link?: Link) => (opening ??= open(link));
+
+  const files: Store<Saved[]> = {
+    ...createStore(format),
+    raw: () => (host?.on ? null : localStorage.getItem(STORAGE_KEY)),
+    replace(designs) {
+      if (!host?.on) store(designs);
+    },
+    deleteEverything() {
+      localStorage.removeItem(STORAGE_KEY);
+      options.forget();
+    },
+  };
+  showDataControls(part("#saved-data"), {
+    app: APP,
+    store: files,
+    current: () => (saved.length ? saved : undefined),
+    describe,
+    shared: () => host?.on ?? wasOn(APP),
+    async deleteMore() {
+      await opening;
+      if (host?.on) await host.leave();
+      else if (wasOn(APP)) throw new Error("sync could not be opened");
+    },
+    changed(designs = []) {
+      if (host?.on) keep(withNewIds(designs, saved), "");
+      else saved = designs;
+      say("");
+      show();
+    },
+  });
 
   setUp.addEventListener("click", () => void start());
   const link = watchLinks(APP, (found) => {

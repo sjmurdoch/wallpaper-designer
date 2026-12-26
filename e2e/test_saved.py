@@ -131,3 +131,58 @@ def test_two_devices_share_designs(another):
     expect(names(laptop)).to_have_text(["Attic", "Hall"], timeout=15_000)
     laptop.reload()
     expect(names(laptop)).to_have_text(["Attic", "Hall"])
+
+
+def test_designs_are_exported_imported_and_deleted(app, tmp_path):
+    set_hue(app, 90)
+    save(app, "Hall")
+    data = app.locator("#saved-data")
+    with app.expect_download() as info:
+        data.get_by_role("button", name="Export").click()
+    path = tmp_path / "designs.json"
+    info.value.save_as(path)
+    save(app, "Attic")
+
+    def confirm(name):
+        app.get_by_role("dialog").get_by_role("button", name=name).click()
+
+    app.locator("#saved-data input[type=file]").set_input_files(path)
+    expect(app.get_by_role("dialog")).to_contain_text("It will replace what is here now: 2 designs.")
+    confirm("Replace")
+    expect(names(app)).to_have_text(["Hall"])
+    data.get_by_role("button", name="Delete everything…").click()
+    confirm("Delete everything")
+    expect(data.get_by_role("status")).to_contain_text("Everything has been deleted")
+    expect(names(app)).to_have_count(0)
+    assert app.evaluate("Object.keys(localStorage)") == []
+    app.locator("#saved-data input[type=file]").set_input_files(path)
+    confirm("Replace")
+    app.reload()
+    expect(names(app)).to_have_text(["Hall"])
+
+
+AXE = (ROOT / "node_modules/axe-core/axe.min.js").read_text()
+
+
+def violations(page):
+    # Not a script tag, which the page's security policy refuses.
+    page.evaluate(AXE)
+    return page.evaluate("""async () => {
+      const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
+      const { violations } = await axe.run({ runOnly: tags });
+      return violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html.slice(0, 150)).join(' ; ')}`);
+    }""")
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_no_detectable_accessibility_problems(app, width):
+    app.set_viewport_size({"width": width, "height": 800})
+    save(app, "Hall")
+    problems = {"pattern": violations(app)}
+    app.get_by_role("button", name="Delete Hall").click()
+    problems["question"] = violations(app)
+    app.keyboard.press("Escape")
+    app.locator("input[name=view][value=room]").check(force=True)
+    expect(app.locator("#room-loading")).to_be_hidden(timeout=30_000)
+    problems["room"] = violations(app)
+    assert {screen: found for screen, found in problems.items() if found} == {}
