@@ -73,7 +73,14 @@ export async function spaceKeys(secret: Bytes): Promise<SpaceKeys> {
 }
 
 async function pipe(bytes: Bytes, through: CompressionStream | DecompressionStream): Promise<Bytes> {
-  const stream = new Blob([bytes]).stream().pipeThrough(through as ReadableWritablePair<Bytes, Bytes>);
+  // Not a Blob: Safari reads those through another process, which can fail while a page reloads.
+  const source = new ReadableStream<Bytes>({
+    start(controller) {
+      controller.enqueue(bytes);
+      controller.close();
+    },
+  });
+  const stream = source.pipeThrough(through as ReadableWritablePair<Bytes, Bytes>);
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 const PAD = 512;

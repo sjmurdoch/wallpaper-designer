@@ -1,5 +1,5 @@
 {
-  "revision": "cce075f1137b1084fbc15c4109ec36e895c93e74",
+  "revision": "ff0cd1cf16dbe84984de79e8fcb02f3e0c22c74b",
   "files": {
     "build/build-info.ts": "d63999c8f6810e8593dc44cb1ab11522cb044185e1c0a70ed65d326fad797d10",
     "build/csp.ts": "c8edfd6d87764d334634d6fd174216404f1d75ab222cb151404dbf2bb86f9941",
@@ -17,7 +17,7 @@
     "templates/dependabot.yml": "a702f3753e07f34311bdd9ad25e2321a8e7fe161d0eaed188abbb72af24a59ef",
     "templates/npmrc": "4662425789f654805c24cc33e3419cecddb846606739d4da928d90a8e3bde35c",
     "templates/pages.yml": "e93714c0a389dcf153df96a0b530d3c2217a6dc3b4de774187d6da73cb0b1d09",
-    "src/sync/crypto.ts": "e0a3050259857d7d92dfed58799309925ed349f3900603d50e3a3d7519a9b3f2",
+    "src/sync/crypto.ts": "2443890031a6f46757c6b5b2e8e6177592ddb28f4ac1fbfa9fec8cbca1e7a374",
     "src/sync/host.ts": "5e11c47a9b8beb4a2a4b0e62e39228bb6aee64cb15477c3333e4eb9c9cc255f5",
     "src/sync/link.ts": "939660909f9cfe3d02725c66e783b74cfeaf7325b58ed2579507650f5102388b",
     "src/sync/local.ts": "4916bb1eb47ef9bb297fd08387024f5a8fcd1ff4a76a1792c08abe5fc12d5c26",
