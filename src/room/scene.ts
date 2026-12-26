@@ -122,7 +122,7 @@ function walls(b: Builder, m: furniture.Materials, wallpaper: Material): void {
 
   b.box([RIGHT - LEFT + 1, 0.2, FRONT - BACK + 1], [0, CEILING, (FRONT + BACK) / 2], m.plaster);
   for (const z of [-1.35, 0.1, 1.55])
-    b.box([RIGHT - LEFT, 0.17, 0.17], [(LEFT + RIGHT) / 2, CEILING - 0.17, z], m.darkOak);
+    b.hewn([RIGHT - LEFT, 0.18, 0.17], [(LEFT + RIGHT) / 2, CEILING - 0.17, z], m.beam);
 }
 
 /** Panelled dado, skirting, dado rail, picture rail and cornice along one wall. */

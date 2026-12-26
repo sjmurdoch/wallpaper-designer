@@ -7,7 +7,7 @@ import { Builder, smooth } from "../src/room/build";
 import { metresPerUnit, slopes } from "../src/room/relief-export";
 import { sculpt } from "../src/room/sculpt";
 import { BODY, FOOT, shareAt, TOP } from "../src/room/urn";
-import { blurred, noise } from "../src/room/surfaces";
+import { blurred, hewnHeights, noise } from "../src/room/surfaces";
 
 const [width, height] = [64, 32];
 
@@ -45,6 +45,45 @@ describe("blurred", () => {
     expect(result[16 * width + 1]).toBeCloseTo(result[16 * width + width - 1]);
     expect(result[16 * width + 1]).toBeGreaterThan(0);
     expect(result.reduce((sum, v) => sum + v, 0)).toBeCloseTo(1, 4);
+  });
+});
+
+describe("Builder.hewn", () => {
+  it("makes an uneven beam that stays close to its size", () => {
+    const builder = new Builder();
+    builder.hewn([4, 0.18, 0.17], [0, 1, 0], new MeshStandardMaterial());
+    const mesh = builder.finish().children[0] as Mesh;
+    mesh.geometry.computeBoundingBox();
+    const { min, max } = mesh.geometry.boundingBox!;
+    expect(max.x - min.x).toBeCloseTo(4);
+    expect(Math.abs(max.y - 1.18)).toBeLessThan(0.01);
+    expect(Math.abs(min.y - 1)).toBeLessThan(0.01);
+    const { position } = mesh.geometry.attributes;
+    const lowest = new Set<string>();
+    for (let i = 0; i < position.count; i++) if (position.getY(i) < 1.01) lowest.add(position.getY(i).toFixed(4));
+    expect(lowest.size).toBeGreaterThan(20);
+  });
+});
+
+describe("hewnHeights", () => {
+  const size = 128;
+  const values = hewnHeights(size, 1);
+
+  it("stays between 0 and 1, with cracks well below the rest", () => {
+    expect(Math.min(...values)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...values)).toBeLessThanOrEqual(1);
+    expect(values.filter((v) => v < 0.3).length).toBeGreaterThan(0);
+    expect(values.filter((v) => v < 0.3).length).toBeLessThan(values.length / 20);
+  });
+
+  it("repeats without a seam", () => {
+    const step = (column: number) => {
+      let sum = 0;
+      for (let y = 0; y < size; y++) sum += Math.abs(values[y * size + ((column + 1) % size)] - values[y * size + column]);
+      return sum / size;
+    };
+    const usual = Array.from({ length: size - 1 }, (_, column) => step(column));
+    expect(step(size - 1)).toBeLessThanOrEqual(Math.max(...usual));
   });
 });
 

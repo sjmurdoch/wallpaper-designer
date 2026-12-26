@@ -128,6 +128,65 @@ export function mottled(
   });
 }
 
+/**
+ * Heights from 0 to 1 of wood squared with an adze: shallow scoops that meet
+ * in ridges, torn fibres, and cracks along the grain, which runs down. Repeats.
+ */
+export function hewnHeights(size: number, seed: number): Float32Array {
+  const random = seeded(seed);
+  const [nx, ny] = [10, 6];
+  const scoops = Array.from({ length: nx * ny }, () => [random(), random(), random() * 0.25]);
+  const fibres = noise(size, size, [96, 3], 3, seed + 1);
+  const wander = noise(size, size, [3, 4], 2, seed + 2);
+  const heights = new Float32Array(size * size);
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const i = y * size + x;
+      const [gx, gy] = [(x * nx) / size, (y * ny) / size];
+      const [cx, cy] = [Math.floor(gx), Math.floor(gy)];
+      let scoop = 1;
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const [sx, sy, depth] = scoops[((cy + dy + ny) % ny) * nx + ((cx + dx + nx) % nx)];
+          const distance = (cx + dx + sx - gx) ** 2 + (cy + dy + sy - gy) ** 2;
+          scoop = Math.min(scoop, distance * 0.7 + depth);
+        }
+      heights[i] = 0.35 + 0.35 * scoop + 0.3 * fibres[i];
+    }
+  // Cracks open and close along their length, and wander with the grain.
+  for (let crack = 0; crack < 16; crack++) {
+    const [left, top] = [random() * size, random() * size];
+    const long = (0.15 + random() * 0.4) * size;
+    const wide = (0.0012 + random() * 0.0022) * size;
+    for (let step = 0; step < long; step++) {
+      const y = Math.floor(top + step) % size;
+      const middle = left + (wander[y * size + (Math.floor(left) % size)] - 0.5) * 0.06 * size;
+      const half = wide * Math.sin((Math.PI * step) / long);
+      for (let x = Math.ceil(middle - half); x <= middle + half; x++) {
+        const i = y * size + ((x + size) % size);
+        heights[i] = Math.min(heights[i], 0.3 * Math.abs((x - middle) / half));
+      }
+    }
+  }
+  return heights;
+}
+
+/** A rough-hewn oak beam, dark with age and dry on the surface. */
+export function hewn(seed: number): { map: Texture; height: Texture } {
+  const size = 1024;
+  const heights = hewnHeights(size, seed);
+  const streaks = noise(size, size, [128, 5], 3, seed + 3);
+  const clouds = noise(size, size, 4, 3, seed + 4);
+  const [dark, light] = [[34, 24, 17], [118, 91, 66]];
+  const map = fromPixels(size, size, (i, out) => {
+    const tone = 1.1 * (streaks[i] - 0.5) + 0.25 * (clouds[i] - 0.5) + 1.1 * (heights[i] - 0.5);
+    const t = Math.min(1, Math.max(0, 0.38 + tone));
+    for (let c = 0; c < 3; c++) out[c] = dark[c] + (light[c] - dark[c]) * t;
+  });
+  const height = fromPixels(size, size, (i, out) => out.fill(heights[i] * 255), false);
+  return { map, height };
+}
+
 /** Quarter-sawn oak, with open pores and the pale rays that the Arts and Crafts makers prized. */
 export function oak(base: string, dark: string, light: string, seed: number): { map: Texture; height: Texture } {
   const size = 1024;

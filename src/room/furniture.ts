@@ -1,9 +1,10 @@
 import {
-  CircleGeometry, DoubleSide, LatheGeometry, Matrix4, MeshStandardMaterial, PlaneGeometry, SplineCurve, Vector2,
+  CircleGeometry, DoubleSide, LatheGeometry, Matrix4, MeshPhysicalMaterial, MeshStandardMaterial, PlaneGeometry, SplineCurve, Vector2,
   type Material, type Texture,
 } from "three";
 import { smooth, type Builder } from "./build";
 import type { Pictures } from "./pictures";
+import { hewn } from "./surfaces";
 import * as textures from "./textures";
 
 /** Set `photo` for true light levels, which path tracing needs. */
@@ -22,11 +23,16 @@ export function createMaterials({ carpet, tiles }: Pictures, photo = false) {
     return texture;
   };
   const lit = (preview: number, real: number) => (photo ? real : preview);
+  const beam = hewn(7);
   const plain = {
     paint: standard({ color: "#48645a", roughness: 0.5 }),
     plaster: standard({ color: "#e6dcc6", roughness: 0.95 }),
     oak: standard({ map: textures.wood("#76502e", "#2e1a0a", "#b98b57", 1), roughness: 0.55 }),
     darkOak: standard({ map: textures.wood("#452b18", "#170c04", "#7a5432", 2), roughness: 0.5 }),
+    // Bare wood, never polished, so it has no shine at any angle.
+    beam: new MeshPhysicalMaterial({
+      map: beam.map, bumpMap: beam.height, bumpScale: 0.006, roughness: 1, specularIntensity: 0,
+    }),
     ebonised: standard({ color: "#17120f", roughness: 0.35 }),
     floor: standard({ map: textures.floorboards(), roughness: 0.5 }),
     rug: standard({ map: carpet, color: carpet ? "#fff" : "#5b2a22", roughness: 1 }),

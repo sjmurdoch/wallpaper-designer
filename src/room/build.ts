@@ -1,5 +1,5 @@
 import {
-  BufferGeometry, CatmullRomCurve3, CylinderGeometry, Euler, Float32BufferAttribute, Group,
+  BoxGeometry, BufferGeometry, CatmullRomCurve3, CylinderGeometry, Euler, Float32BufferAttribute, Group,
   LatheGeometry, Matrix4, Mesh, Quaternion, SphereGeometry, Vector2, Vector3, type Material,
 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
@@ -64,6 +64,27 @@ export class Builder {
 
   box(size: Vec, base: Vec, material: Material, rotation: Vec = [0, 0, 0]): void {
     this.add(grained(bevelled(size), size), material, place(size[1], base, rotation));
+  }
+
+  /** A beam along x, squared by hand, so that its faces and edges waver by about a centimetre. */
+  hewn(size: Vec, base: Vec, material: Material): void {
+    const beam = grained(new BoxGeometry(...size, Math.round(size[0] / 0.06), 8, 8), size);
+    const { position } = beam.attributes;
+    for (let i = 0; i < position.count; i++) {
+      const p = new Vector3().fromBufferAttribute(position, i);
+      const [sy, sz] = [(2 * p.y) / size[1], (2 * p.z) / size[2]];
+      // Where the beam lies in the room sets the waver, so that no two are alike.
+      const waver = (around: number) => {
+        const x = p.x + base[2] * 7 + around * 3;
+        return (Math.sin(x * 2.3) + 0.7 * Math.sin(x * 5.9 + around) + 0.5 * Math.sin(x * 13.7 + around * 2)) / 2.2;
+      };
+      // The corners were bark or were knocked off, more in some places than others.
+      const corner = Math.abs(sy * sz) > 0.99 ? 0.011 + 0.007 * waver(sy + 2 * sz + 4) : 0;
+      position.setY(i, p.y - sy * corner + 0.005 * sy * waver(sz + 1));
+      position.setZ(i, p.z - sz * corner + 0.005 * sz * waver(sy + 5));
+    }
+    beam.computeVertexNormals();
+    this.add(beam, material, place(size[1], base, [0, 0, 0]));
   }
 
   cushion(size: Vec, base: Vec, material: Material, rotation: Vec = [0, 0, 0]): void {
