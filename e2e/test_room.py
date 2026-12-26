@@ -215,6 +215,39 @@ def test_photo_renders_once_when_asked(webgpu_app):
     expect(note).not_to_contain_text(re.compile("photo|Tracing"), timeout=slowly)
 
 
+def test_photo_has_a_design_changed_while_the_room_was_closed(webgpu_app):
+    """https://github.com/sjmurdoch/wallpaper-designer/issues/1"""
+    app = webgpu_app
+    # Notes each canvas that is sent to the graphics hardware: only the walls' paper is one
+    # once the furniture has been.
+    app.evaluate("""() => {
+        window.sent = [];
+        const copy = GPUQueue.prototype.copyExternalImageToTexture;
+        GPUQueue.prototype.copyExternalImageToTexture = function (from, ...rest) {
+            if (from.source instanceof HTMLCanvasElement) sent.push(from.source.toDataURL());
+            return copy.call(this, from, ...rest);
+        };
+    }""")
+    button = app.locator("#render-photo")
+
+    def photo():
+        app.evaluate("sent.length = 0")
+        button.click()
+        expect(app.locator("#room-note")).to_contain_text("Tracing the light", timeout=90_000)
+        button.click()
+        expect(button).to_have_text("Render photo", timeout=40_000)
+        return set(app.evaluate("sent"))
+
+    open_room(app)
+    first = photo()
+    assert first
+    assert photo() <= first, "The same design has nothing new to send"
+    app.locator("input[name=view][value=pattern]").check()
+    choose(app, "p4")
+    open_room(app)
+    assert photo() - first
+
+
 def test_photo_code_is_only_loaded_when_asked_for(fast, app):
     requests = []
     app.on("request", lambda r: requests.append(r.url))

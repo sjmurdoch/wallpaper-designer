@@ -11,6 +11,8 @@ interface Options {
   pace: Pace;
   /** Draws the current design as wallpaper, or null while there is no image. */
   paper: () => Paper | null;
+  /** Changes whenever `paper` would draw something different. */
+  paperKey: () => string;
   /** Called whenever the status, pace or need for an update may have changed. */
   onChange: () => void;
 }
@@ -38,8 +40,11 @@ export class RoomController {
   private photoRun = 0;
   /** The view that the photo shows. */
   private photoLook: Look = { ...HOME };
-  /** Whether the design has changed since the last photo was started. */
-  private photoPaper = true;
+  /**
+   * The design that the photo's walls have. It is compared each time, as the
+   * design can also change while the room is closed.
+   */
+  private photoPaper: string | null = null;
   private photoView: Promise<PhotoView> | null = null;
   private view: RoomView | null = null;
   /** The view to start with when the room is first opened. */
@@ -80,7 +85,6 @@ export class RoomController {
 
   /** The design changed: follow it if live, otherwise mark the room out of date. */
   designChanged(): void {
-    this.photoPaper = true;
     if (this.state !== "ready") return;
     // Say so at once: the next drawing may be slow to arrive.
     if (this.photo) this.stopPhoto();
@@ -138,8 +142,9 @@ export class RoomController {
       const photo = await this.photoView;
       // It may have been stopped while the code was loading.
       if (run !== this.photoRun) return;
-      const paper = this.photoPaper ? this.options.paper() : null;
-      this.photoPaper = false;
+      const key = this.options.paperKey();
+      const paper = key === this.photoPaper ? null : this.options.paper();
+      this.photoPaper = key;
       await photo.take(paper, this.view.camera);
     } catch (error) {
       console.warn("The photo could not be rendered", error);
@@ -204,7 +209,7 @@ export class RoomController {
   private abandonPhoto(reason: "unavailable" | "lost" | null): void {
     this.dropPhoto();
     this.photoView = null;
-    this.photoPaper = true;
+    this.photoPaper = null;
     this.photo = reason;
     this.options.onChange();
   }

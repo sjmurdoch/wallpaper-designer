@@ -529,18 +529,18 @@ function bindCanvases(): void {
 // ---------------------------------------------------------------- Room
 
 const pace = new Pace();
+let imageCount = 0;
+/** Identifies what is on the walls, so that resizing the window is not a new design. */
+const paperKey = () => `${imageCount} ${JSON.stringify(design)}`;
 const room = new RoomController({
   canvas: $<HTMLCanvasElement>("room"),
   photoCanvas: $<HTMLCanvasElement>("photo"),
   pace,
   paper: roomPaper,
+  paperKey,
   onChange: syncRoom,
 });
-let imageCount = 0;
 let roomKey = "";
-
-/** Identifies what is on the walls, so that resizing the window is not a new design. */
-const paperKey = () => `${imageCount} ${JSON.stringify(design)}`;
 
 function roomPaper(): Paper | null {
   const image = currentMotif();
