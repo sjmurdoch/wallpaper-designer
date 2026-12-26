@@ -1,7 +1,7 @@
 // The "Sync" section: turning it on, adding and removing devices, and leaving.
 
 import { ask, make } from '../dom.ts';
-import { fromCode } from './crypto.ts';
+import { fromCode, inviteFrom } from './crypto.ts';
 import { linkIn, type Link } from './link.ts';
 import type { Plain } from './merge.ts';
 import { SyncError, type Status, type Sync } from './sync.ts';
@@ -25,12 +25,13 @@ export interface SyncUiOptions {
 
 const MESSAGES: Record<string, string> = {
   code: 'That code is not right. Check it, or copy the link again.',
+  paste: 'There is no link or code to paste. Copy it first, or put it in the box yourself.',
   used: 'This link was already used by another device. On the other device, tap “Don’t add”, then make a new link.',
   missing: 'This link or code no longer works. Make a new one.',
   moved: 'This code has been replaced by a newer one.',
   deleted: 'What was shared has been deleted.',
   update: 'This is from a newer version of the app. Close the app, open it again, and retry.',
-  'no-invite': 'This invite has been used or has expired. Ask for another.',
+  'no-invite': 'That invite is not right, or has been used, or has expired. Check it, or ask for another.',
   full: 'There is no room left. Nothing was changed.',
 };
 const explain = (error: unknown) =>
@@ -71,9 +72,10 @@ export function describeStatus(status: Status, now = Date.now()): string {
   }
 }
 
-/** The code in a link that was pasted or followed. */
+/** A link that was pasted, or a code that was typed. Their lengths tell the two kinds of code apart. */
 export function readLink(text: string): Link {
-  return linkIn(text) ?? (fromCode(text, 10) ? { join: text } : {});
+  const invite = inviteFrom(text);
+  return linkIn(text) ?? (invite ? { invite } : fromCode(text, 10) ? { join: text } : {});
 }
 const guessName = () => {
   const agent = navigator.userAgent;
@@ -200,6 +202,8 @@ export function showSync(section: HTMLElement, options: SyncUiOptions, link: Lin
           delete link.invite;
           await options.started();
         }),
+        ' ',
+        button('Cancel', async () => void delete link.invite),
       );
       return;
     }
@@ -217,17 +221,27 @@ export function showSync(section: HTMLElement, options: SyncUiOptions, link: Lin
       );
       return;
     }
-    const pasted = field('Link or code', { inputMode: 'text' });
-    const follow = (text: string) => {
-      const found = readLink(text);
-      if (!found.join && !found.invite) throw new SyncError('code');
+    const pasted = field('Link or code', { inputMode: 'text', autocapitalize: 'characters' });
+    const follow = (text: string, otherwise = 'code') => {
+      const found = readLink(text.trim());
+      if (!found.join && !found.invite) throw new SyncError(otherwise);
       Object.assign(link, found);
     };
+    const enter = button('Continue', async () => follow(pasted.input.value));
+    pasted.input.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      enter.click();
+    });
     const recovery = field('Recovery code', {});
     content.append(
-      paragraph('To share with a device that already syncs, open Sync there and choose “Add a device”. Then open the link it makes, or copy it and paste it here.'),
-      paragraph(pasted.label, ' ', button('Continue', async () => follow(pasted.input.value))),
-      ...(navigator.clipboard && 'readText' in navigator.clipboard ? [paragraph(button('Join from copied link', async () => follow(await navigator.clipboard.readText().catch(() => ''))))] : []),
+      paragraph('To share with a device that already syncs, open Sync there and choose “Add a device”. To start, you need an invite. Open the link you get, or put the link or its code here.'),
+      paragraph(pasted.label),
+      paragraph(
+        enter,
+        // One tap, for an installed iPhone app, where a link opens in Safari instead.
+        ...(navigator.clipboard && 'readText' in navigator.clipboard ? [' ', button('Paste', async () => follow(await navigator.clipboard.readText().catch(() => ''), 'paste'))] : []),
+      ),
       make(
         'details',
         {},

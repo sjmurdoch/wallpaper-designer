@@ -114,6 +114,7 @@ export class Space extends Stored {
       if (state.is === 'deleted') return op === 'delete' ? { is: 'ok' } : no('deleted');
       const unused = this.get<number>('unused');
       if (unused && now >= unused) return no('missing');
+      if (request.app && !this.get('app')) this.set('app', request.app);
       if (op === 'read') return this.read(request, now);
       if (op === 'part') return this.part(request);
       if (!mayWrite) return no('forbidden');
@@ -240,6 +241,20 @@ export class Space extends Stored {
     return { is: 'ok' };
   }
 
+  /** For the owner's page: sizes and times, as the contents cannot be read. Changes nothing. */
+  about(now: number): Reply {
+    return this.storage.transactionSync(() => {
+      if (!this.exists) return no('missing');
+      const state = this.get<State>('state')!;
+      const unused = this.get<number>('unused');
+      const until = state.is === 'open' ? unused : state.until;
+      if (until && now >= until) return no('missing');
+      const [blobs] = this.all('SELECT COUNT(*) AS changes, MIN(at) AS started FROM blobs');
+      const [heard] = this.all('SELECT COUNT(*) AS devices, MAX(at) AS heard FROM heard');
+      return { is: state.is, app: this.get('app'), until, unused: Boolean(unused), size: this.storage.size(), ...blobs, ...heard, next: this.get('next') ?? [] };
+    });
+  }
+
   /** Remembers which spaces may take over, so that creating one needs no invite. */
   private allow({ next }: SpaceRequest): Reply {
     const allowed = this.get<string[]>('next') ?? [];
@@ -342,9 +357,16 @@ export class Join extends Stored {
 
 /** Invites, each good for one space. */
 export class Owner extends Stored {
-  invite(hash: string, now: number): Reply {
+  private tables() {
+    this.all('CREATE TABLE IF NOT EXISTS invites (hash TEXT PRIMARY KEY, until INTEGER NOT NULL, space TEXT) WITHOUT ROWID');
+    // Added later, so apart from the first.
+    this.all('CREATE TABLE IF NOT EXISTS invite_apps (hash TEXT PRIMARY KEY, app TEXT NOT NULL) WITHOUT ROWID');
+    this.all('CREATE TABLE IF NOT EXISTS later_spaces (space TEXT PRIMARY KEY) WITHOUT ROWID');
+  }
+  invite(hash: string, now: number, app?: string): Reply {
     return this.storage.transactionSync(() => {
-      this.all('CREATE TABLE IF NOT EXISTS invites (hash TEXT PRIMARY KEY, until INTEGER NOT NULL, space TEXT) WITHOUT ROWID');
+      this.tables();
+      if (app) this.all('INSERT INTO invite_apps (hash, app) VALUES (?, ?) ON CONFLICT (hash) DO NOTHING', hash, app);
       this.all('INSERT INTO invites (hash, until) VALUES (?, ?) ON CONFLICT (hash) DO NOTHING', hash, now + LIMITS.invite);
       return { is: 'ok' };
     });
@@ -358,6 +380,29 @@ export class Owner extends Stored {
       if (!row || row.space || now >= row.until) return no('no-invite');
       this.all('UPDATE invites SET space = ? WHERE hash = ?', space, hash);
       return { is: 'ok' };
+    });
+  }
+  /** Notes a space that replaces another, and so has no invite of its own. */
+  follow(space: string): Reply {
+    return this.storage.transactionSync(() => {
+      this.tables();
+      this.all('INSERT INTO later_spaces (space) VALUES (?) ON CONFLICT (space) DO NOTHING', space);
+      return { is: 'ok' };
+    });
+  }
+  /** Every invite, newest first, and every space that was begun. */
+  list(limit = 200): Reply {
+    return this.storage.transactionSync(() => {
+      this.tables();
+      const invites = this.all('SELECT until, space, app FROM invites LEFT JOIN invite_apps USING (hash) ORDER BY until DESC LIMIT ?', limit + 1);
+      const later = this.all('SELECT space FROM later_spaces LIMIT ?', limit + 1);
+      const spaces = [...invites, ...later].flatMap((row) => row.space ?? []);
+      return {
+        is: 'ok',
+        invites: invites.map(({ until, space, app }) => ({ made: until - LIMITS.invite, until, used: Boolean(space), app })),
+        spaces: [...new Set(spaces)],
+        more: invites.length > limit || later.length > limit,
+      };
     });
   }
   due() {

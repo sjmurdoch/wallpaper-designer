@@ -68,6 +68,7 @@ export class LocalRelay {
         ? this.space(call.from.id).handle({ op: 'allow', auth: hash(call.from.token), next: id }, now)
         : this.owner.redeem(hash(String(call.invite)), id, now);
       if (allowed.is !== 'ok') return allowed;
+      if (call.from) this.owner.follow(id);
       Object.assign(call, { provisional: Boolean(call.from), read: hash(call.read), write: hash(call.write) });
     }
     return this.space(id).handle(call, now);

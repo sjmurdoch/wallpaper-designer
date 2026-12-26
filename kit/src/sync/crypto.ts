@@ -20,8 +20,16 @@ export function toCode(bytes: Uint8Array): string {
   for (const byte of bytes) bits += byte.toString(2).padStart(8, '0');
   return bits.match(/.{1,5}/g)!.map((five) => ALPHABET[parseInt(five.padEnd(5, '0'), 2)]).join('');
 }
+/** A code as someone typed it: any case or spacing, with letters that look like digits taken as those. */
+const cleaned = (text: string) => text.toUpperCase().replace(/[\s-]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
+
+/** An invite's 12 characters, which the relay makes. The codes that devices make are longer. */
+export function inviteFrom(text: string): string | undefined {
+  const clean = cleaned(text);
+  return clean.length === 12 && [...clean].every((c) => ALPHABET.includes(c)) ? clean : undefined;
+}
 export function fromCode(text: string, length: number): Bytes | undefined {
-  const clean = text.toUpperCase().replace(/[\s-]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
+  const clean = cleaned(text);
   if (clean.length !== Math.ceil((length * 8) / 5)) return undefined;
   let bits = '';
   for (const c of clean) {
