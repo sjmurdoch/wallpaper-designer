@@ -11,6 +11,7 @@ import { Pace } from "./room/pace";
 import { METRES_PER_PIXEL, textureUnit, toCentimetres } from "./room/scale";
 import type { Paper } from "./room/wallpaper";
 import sampleUrl from "./sample.svg?url";
+import { bindSaved, type Saved } from "./saved";
 import { specification } from "./specification";
 import {
   DEFAULTS, History, LIMITS, clamp, randomize, sanitize, type Design, type NumericKey,
@@ -710,6 +711,19 @@ function noteSpecification(text: string): void {
   $("specification-note").textContent = text;
 }
 
+/** Asks for the image that a design was made for, if another is open. */
+function awaitImage(name: string | undefined): string {
+  awaited = name && name !== original.name ? name : null;
+  if (awaited === null) return "";
+  if (awaited === SAMPLE_NAME) return "It was made for the sample image, not the one that is open.";
+  return `Now upload its image, ${awaited}, to see the same design.`;
+}
+
+function openSaved({ name, image, design: next }: Saved): void {
+  change(next);
+  $("saved-note").textContent = `${name} opened. ${awaitImage(image)}`.trim();
+}
+
 /** Use the settings in a file with whichever image is open. */
 async function openSpecification(file: File): Promise<void> {
   const reader = await import("./specification-reader");
@@ -718,10 +732,8 @@ async function openSpecification(file: File): Promise<void> {
     room.setLook(look);
     change(next);
     const parts = ["Specification loaded."];
-    awaited = image.name !== undefined && image.name !== original.name ? image.name : null;
-    if (awaited === SAMPLE_NAME)
-      parts.push("It was made for the sample image, not the one that is open.");
-    else if (awaited !== null) parts.push(`Now upload its image, ${awaited}, to see the same design.`);
+    const wanted = awaitImage(image.name);
+    if (wanted) parts.push(wanted);
     if (problems.length) parts.push(`Ignored or adjusted: ${problems.join(", ")}.`);
     noteSpecification(parts.join(" "));
   } catch (error) {
@@ -893,6 +905,7 @@ bindInputs();
 bindExports();
 bindToolbar();
 bindRoom();
+bindSaved($("saved"), { current: () => ({ design, image: original.name }), load: openSaved });
 showRevision();
 refresh();
 new ResizeObserver(refresh).observe(preview);

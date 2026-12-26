@@ -128,3 +128,22 @@ footer a { color: #fff; }
   .room-bar { top: 8px; right: 8px; max-width: calc(100% - 172px); padding: 0 4px 0 10px; font-size: 14px; }
   .room-bar button { padding-inline: 6px; }
 }
+
+#saved form { margin: 0; }
+#saved form input { flex: 1; }
+#saved ul { margin: 8px 0; padding: 0; list-style: none; }
+#saved ul:empty { display: none; }
+#saved ul li { display: flex; gap: 8px; margin-bottom: 6px; }
+#saved ul li button:first-child { flex: 1; text-align: left; overflow-wrap: anywhere; }
+#saved input[type="text"] {
+  min-height: 40px; padding: 0 12px; font: inherit; color: inherit; background: #fff;
+  border: 1px solid #93a3a6; border-radius: 8px;
+}
+#sync input[type="text"] { width: 100%; }
+#sync summary { min-height: 40px; padding: 8px 0; cursor: pointer; }
+#sync ul { display: block; padding-left: 20px; list-style: disc; }
+#sync ul li { display: list-item; }
+.sync-digits { margin: 8px 0; font-size: 28px; font-weight: 700; letter-spacing: 0.1em; }
+.sync-request { margin: 12px 0; padding: 0 12px 12px; border: 2px solid var(--accent); border-radius: 8px; }
+button.danger { color: #7a2310; border-color: #7a2310; }
+dialog { max-width: min(420px, calc(100vw - 32px)); border: 1px solid var(--line); border-radius: 12px; color: var(--ink); overflow-wrap: anywhere; }

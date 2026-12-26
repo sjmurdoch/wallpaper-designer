@@ -113,6 +113,20 @@
         <p class="hint" id="blender-note" role="status">A 3D file (.glb) of the room, from the current view.</p>
       </section>
 
+      <section id="saved">
+        <h2>Saved designs</h2>
+        <p class="hint">Every setting, under a name. The image is not included, so keep it yourself.</p>
+        <form class="buttons">
+          <input id="design-name" type="text" aria-label="Name for this design" placeholder="Name" maxlength="80" autocomplete="off" required>
+          <button type="submit">Save</button>
+        </form>
+        <ul></ul>
+        <p class="hint" id="saved-note" role="status"></p>
+        <h3>Sync</h3>
+        <p class="hint">Share saved designs with your other devices. They are encrypted before they leave this one.</p>
+        <div id="sync"><button id="set-up-sync" type="button">Set up sync</button></div>
+      </section>
+
       <section>
         <h2>Specification</h2>
         <p class="hint">A text file of every setting, with the crop and the room view. The image is not included, so keep it with the file.</p>

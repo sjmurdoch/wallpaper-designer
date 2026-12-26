@@ -1,0 +1,369 @@
+// What the relay does, apart from Cloudflare: storage is passed in, so that the
+// same code can be tested with failures at every step.
+//
+// Every request is one transaction, and is safe to repeat. The rules, and what
+// Cloudflare does and does not promise, are in docs/sync-relay.md.
+
+export interface Sql {
+  exec(query: string, ...values: unknown[]): { toArray(): any[] };
+}
+export interface Storage {
+  sql: Sql;
+  /** Commits everything or, if `work` throws, nothing. */
+  transactionSync<T>(work: () => T): T;
+  /** Bytes used. */
+  size(): number;
+}
+
+const DAY = 86_400_000;
+export const LIMITS = {
+  blob: 1_500_000,
+  /** Blobs in one reply, and about how many bytes. */
+  page: 200,
+  pageBytes: 1_500_000,
+  space: 50_000_000,
+  parts: 60,
+  /** Covered changes are kept this long, so that a mistake can be undone. */
+  keep: 30 * DAY,
+  /** A closed or deleted space still answers for this long. */
+  marker: 90 * DAY,
+  /** A new space that nothing moved to. */
+  unused: 7 * DAY,
+  join: DAY,
+  invite: 30 * DAY,
+  /** How often an ordinary read records that a device was heard from. */
+  heard: 5 * 60_000,
+};
+
+export type Reply = { is: string; [key: string]: any };
+const no = (is: string, more: object = {}): Reply => ({ is, ...more });
+
+abstract class Stored {
+  protected readonly storage: Storage;
+  constructor(storage: Storage) {
+    this.storage = storage;
+  }
+  protected all(query: string, ...values: unknown[]): any[] {
+    return this.storage.sql.exec(query, ...values).toArray();
+  }
+  /** Nothing is written for an address that nobody created, so strangers cannot fill storage. */
+  protected get exists(): boolean {
+    return this.all("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'meta'").length > 0;
+  }
+  protected get<T>(key: string): T | undefined {
+    const [row] = this.all('SELECT v FROM meta WHERE k = ?', key);
+    return row && JSON.parse(row.v);
+  }
+  protected set(key: string, value: unknown) {
+    this.all('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v', key, JSON.stringify(value));
+  }
+  /** When to tidy up next, or undefined if there is nothing to wait for. */
+  abstract due(now: number): number | undefined;
+  /** Removes what has expired. Returns true if nothing is left and the storage can be erased. */
+  abstract tidy(now: number): boolean;
+}
+
+export interface SpaceRequest {
+  op: string;
+  /** A hash of the token that was sent. */
+  auth: string;
+  [key: string]: any;
+}
+
+// A blob's data is null once dropped. The rest of its row is kept, to recognise a repeat.
+const SPACE_TABLES = `
+  CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS blobs (
+    no INTEGER PRIMARY KEY, device TEXT NOT NULL, n INTEGER NOT NULL,
+    hash TEXT NOT NULL, mark TEXT NOT NULL, at INTEGER NOT NULL,
+    data BLOB
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS blobs_device ON blobs (device, n);
+  CREATE TABLE IF NOT EXISTS heard (device TEXT PRIMARY KEY, at INTEGER NOT NULL) WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS parts (
+    snapshot TEXT NOT NULL, part INTEGER NOT NULL, at INTEGER NOT NULL, data BLOB NOT NULL,
+    PRIMARY KEY (snapshot, part)
+  );`;
+
+interface Snapshot {
+  id: string;
+  upto: number;
+  parts: number;
+  at: number;
+}
+type State = { is: 'open' } | { is: 'moved'; handover: string; until: number } | { is: 'deleted'; until: number };
+
+export class Space extends Stored {
+  /** Every condition is checked inside the transaction that acts on it. */
+  handle(request: SpaceRequest, now: number): Reply {
+    return this.storage.transactionSync(() => {
+      const { op, auth } = request;
+      if (op === 'create') return this.create(request, now);
+      if (!this.exists) return no('missing');
+      const mayWrite = auth === this.get('write');
+      if (!mayWrite && auth !== this.get('read')) return no('missing');
+      const state = this.get<State>('state')!;
+      if (state.is !== 'open' && now >= state.until) return no('missing');
+      // Before anything else: a repeat of what succeeded must still succeed,
+      // even if the space has since moved.
+      if (op === 'add' && mayWrite) {
+        const [old] = this.all('SELECT no, hash, mark FROM blobs WHERE device = ? AND n = ?', request.device, request.n);
+        if (old) return old.hash === request.hash ? { is: 'ok', no: old.no, mark: old.mark } : no('clash');
+      }
+      if (state.is === 'moved') return op === 'move' && state.handover === request.handover ? { is: 'ok' } : no('moved', { handover: state.handover });
+      if (state.is === 'deleted') return op === 'delete' ? { is: 'ok' } : no('deleted');
+      const unused = this.get<number>('unused');
+      if (unused && now >= unused) return no('missing');
+      if (op === 'read') return this.read(request, now);
+      if (op === 'part') return this.part(request);
+      if (!mayWrite) return no('forbidden');
+      switch (op) {
+        case 'add':
+          return this.add(request, now);
+        case 'put-part':
+          return this.putPart(request, now);
+        case 'snapshot':
+          return this.snapshot(request, now);
+        case 'activate':
+          this.all("DELETE FROM meta WHERE k = 'unused'");
+          return { is: 'ok' };
+        case 'allow':
+          return this.allow(request);
+        case 'move':
+          if (request.ifHead !== this.head()) return no('newer');
+          return this.close({ is: 'moved', handover: request.handover, until: now + LIMITS.marker });
+        case 'delete':
+          return this.close({ is: 'deleted', until: now + LIMITS.marker }, true);
+        default:
+          return no('unknown');
+      }
+    });
+  }
+
+  private head(): number {
+    return this.all('SELECT MAX(no) AS head FROM blobs')[0].head ?? 0;
+  }
+  private mark(position: number): string | undefined {
+    return position === 0 ? this.get('origin') : this.all('SELECT mark FROM blobs WHERE no = ?', position)[0]?.mark;
+  }
+  /** The last blob dropped: anyone behind it needs the snapshot. */
+  private dropped(): number {
+    return this.get<number>('dropped') ?? 0;
+  }
+
+  private create({ read, write, provisional }: SpaceRequest, now: number): Reply {
+    if (this.exists) return this.get('write') === write ? { is: 'ok' } : no('taken');
+    for (const statement of SPACE_TABLES.split(';')) if (statement.trim()) this.all(statement);
+    this.set('read', read);
+    this.set('write', write);
+    this.set('state', { is: 'open' });
+    this.set('origin', mark());
+    if (provisional) this.set('unused', now + LIMITS.unused);
+    return { is: 'ok' };
+  }
+
+  private add({ device, n, hash, data, ifHead }: SpaceRequest, now: number): Reply {
+    const last = this.all('SELECT MAX(n) AS n FROM blobs WHERE device = ?', device)[0].n ?? 0;
+    if (n !== last + 1) return no('gap', { last });
+    const head = this.head();
+    if (ifHead !== undefined && ifHead !== head) return no('newer');
+    if (this.storage.size() + data.byteLength > LIMITS.space) return no('full');
+    const added = { no: head + 1, mark: mark() };
+    this.all('INSERT INTO blobs (no, device, n, hash, mark, at, data) VALUES (?, ?, ?, ?, ?, ?, ?)', added.no, device, n, hash, added.mark, now, data);
+    this.all('INSERT INTO heard (device, at) VALUES (?, ?) ON CONFLICT (device) DO UPDATE SET at = excluded.at', device, now);
+    return { is: 'ok', ...added };
+  }
+
+  private read({ device, after, mark: known, fresh, prove }: SpaceRequest, now: number): Reply {
+    // With `prove`, the reply waits until the write is confirmed, which an
+    // instance that has been replaced cannot do.
+    if (device) {
+      const [row] = this.all('SELECT at FROM heard WHERE device = ?', device);
+      if (prove || !row || now - row.at > LIMITS.heard) {
+        this.all('INSERT INTO heard (device, at) VALUES (?, ?) ON CONFLICT (device) DO UPDATE SET at = excluded.at', device, now);
+      }
+    }
+    const head = this.head();
+    const common = {
+      now,
+      head,
+      heard: Object.fromEntries(this.all('SELECT device, at FROM heard').map((row) => [row.device, row.at])),
+    };
+    const snapshot = this.get<Snapshot>('snapshot');
+    if (!fresh && (after > head || this.mark(after) !== known)) return no('rewound', common);
+    if (snapshot && (fresh || after < this.dropped())) {
+      return { is: 'snapshot', ...common, snapshot, mark: this.mark(snapshot.upto) };
+    }
+    const from = fresh ? 0 : after;
+    const blobs: object[] = [];
+    let bytes = 0;
+    // The size first, so that a page is never too large for memory.
+    for (const row of this.all('SELECT no, LENGTH(data) AS size FROM blobs WHERE no > ? ORDER BY no LIMIT ?', from, LIMITS.page)) {
+      bytes += row.size;
+      if (blobs.length && bytes > LIMITS.pageBytes) break;
+      blobs.push(this.all('SELECT no, device, n, mark, data FROM blobs WHERE no = ?', row.no)[0]);
+    }
+    return {
+      is: 'ok',
+      ...common,
+      origin: this.get('origin'),
+      blobs,
+      more: from + blobs.length < head,
+      snapshotAt: snapshot?.at,
+      snapshotUpto: snapshot?.upto ?? 0,
+    };
+  }
+
+  private part({ snapshot, part }: SpaceRequest): Reply {
+    // Another device may have replaced it while this one was reading.
+    if (this.get<Snapshot>('snapshot')?.id !== snapshot) return no('replaced');
+    const [row] = this.all('SELECT data FROM parts WHERE snapshot = ? AND part = ?', snapshot, part);
+    return row ? { is: 'ok', data: row.data } : no('missing');
+  }
+  private putPart({ snapshot, part, data }: SpaceRequest, now: number): Reply {
+    if (!(part >= 0 && part < LIMITS.parts)) return no('full');
+    if (this.get<Snapshot>('snapshot')?.id === snapshot) return { is: 'ok' };
+    // Half as much again, as a snapshot is how a full space is made smaller.
+    if (this.storage.size() + data.byteLength > LIMITS.space * 1.5) return no('full');
+    this.all('INSERT INTO parts (snapshot, part, at, data) VALUES (?, ?, ?, ?) ON CONFLICT (snapshot, part) DO UPDATE SET data = excluded.data', snapshot, part, now, data);
+    return { is: 'ok' };
+  }
+  private snapshot({ snapshot: id, upto, parts }: SpaceRequest, now: number): Reply {
+    const current = this.get<Snapshot>('snapshot');
+    if (current?.id === id) return { is: 'ok' };
+    if (current && upto <= current.upto) return no('older');
+    if (upto > this.head()) return no('rewound');
+    const [row] = this.all('SELECT COUNT(*) AS n FROM parts WHERE snapshot = ? AND part < ?', id, parts);
+    if (!parts || row.n !== parts) return no('incomplete');
+    this.set('snapshot', { id, upto, parts, at: now } satisfies Snapshot);
+    if (current) this.all('DELETE FROM parts WHERE snapshot = ?', current.id);
+    return { is: 'ok' };
+  }
+
+  /** Remembers which spaces may take over, so that creating one needs no invite. */
+  private allow({ next }: SpaceRequest): Reply {
+    const allowed = this.get<string[]>('next') ?? [];
+    if (!allowed.includes(next)) {
+      if (allowed.length >= 100) return no('full');
+      this.set('next', [...allowed, next]);
+    }
+    return { is: 'ok' };
+  }
+
+  private close(state: State, erase = false): Reply {
+    this.set('state', state);
+    if (erase) {
+      for (const name of ['blobs', 'parts', 'heard']) this.all(`DELETE FROM ${name}`);
+      this.all("DELETE FROM meta WHERE k IN ('snapshot', 'next')");
+    }
+    return { is: 'ok' };
+  }
+
+  due(now: number): number | undefined {
+    if (!this.exists) return undefined;
+    const state = this.get<State>('state')!;
+    if (state.is !== 'open') return state.until;
+    return this.get<number>('unused') ?? now + DAY;
+  }
+
+  tidy(now: number): boolean {
+    return this.storage.transactionSync(() => {
+      if (!this.exists) return false;
+      const state = this.get<State>('state')!;
+      if (now >= (state.is === 'open' ? (this.get<number>('unused') ?? Infinity) : state.until)) return true;
+      if (state.is !== 'open') return false;
+      const snapshot = this.get<Snapshot>('snapshot');
+      // Parts of a snapshot that was never finished.
+      this.all('DELETE FROM parts WHERE snapshot <> ? AND at < ?', snapshot?.id ?? '', now - DAY);
+      if (snapshot) {
+        // Only an unbroken run from the start, whatever the clock has done.
+        const [kept] = this.all('SELECT MIN(no) AS no FROM blobs WHERE no > ? AND at >= ?', this.dropped(), now - LIMITS.keep);
+        const upto = Math.min(snapshot.upto, (kept.no ?? Infinity) - 1);
+        if (upto > this.dropped()) {
+          this.all('UPDATE blobs SET data = NULL WHERE no > ? AND no <= ?', this.dropped(), upto);
+          this.set('dropped', upto);
+        }
+      }
+      return false;
+    });
+  }
+}
+
+const mark = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
+
+/** One link for adding a device. Whoever claims it first is the only one who can be let in. */
+export class Join extends Stored {
+  handle(request: SpaceRequest, now: number): Reply {
+    return this.storage.transactionSync(() => {
+      const { op, auth, claimant, data } = request;
+      if (op === 'open') {
+        if (this.exists) return this.get('auth') === auth ? { is: 'ok' } : no('taken');
+        this.all('CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID');
+        this.set('auth', auth);
+        this.set('until', now + LIMITS.join);
+        return { is: 'ok' };
+      }
+      // The deadline is checked here, not left to an alarm, which can be late.
+      if (!this.exists || this.get('auth') !== auth || now >= this.get<number>('until')!) return no('missing');
+      const claim = this.get<{ claimant: string; data: string }>('claim');
+      const answer = this.get<{ is: string; data?: string }>('answer');
+      switch (op) {
+        case 'claim':
+          if (claim) return claim.claimant === claimant ? { is: 'ok' } : no('used');
+          this.set('claim', { claimant, data });
+          return { is: 'ok' };
+        case 'look':
+          return claim ? { is: 'claimed', data: claim.data } : no('waiting');
+        case 'answer':
+          if (!claim) return no('waiting');
+          if (!answer) this.set('answer', data ? { is: 'yes', data } : { is: 'no' });
+          return { is: 'ok' };
+        case 'collect':
+          // Can be repeated: the reply that carries the key may be lost.
+          if (claim?.claimant !== claimant) return no('used');
+          return answer ?? no('waiting');
+        case 'done':
+          if (claim && claim.claimant !== claimant) return no('used');
+          this.set('until', 0);
+          for (const key of ['claim', 'answer']) this.all('DELETE FROM meta WHERE k = ?', key);
+          return { is: 'ok' };
+        default:
+          return no('unknown');
+      }
+    });
+  }
+  due(): number | undefined {
+    return this.exists ? this.get<number>('until') : undefined;
+  }
+  tidy(now: number): boolean {
+    return this.exists && now >= this.get<number>('until')!;
+  }
+}
+
+/** Invites, each good for one space. */
+export class Owner extends Stored {
+  invite(hash: string, now: number): Reply {
+    return this.storage.transactionSync(() => {
+      this.all('CREATE TABLE IF NOT EXISTS invites (hash TEXT PRIMARY KEY, until INTEGER NOT NULL, space TEXT) WITHOUT ROWID');
+      this.all('INSERT INTO invites (hash, until) VALUES (?, ?) ON CONFLICT (hash) DO NOTHING', hash, now + LIMITS.invite);
+      return { is: 'ok' };
+    });
+  }
+  /** Ties an invite to a space. Repeating it for the same space succeeds, so a lost reply does no harm. */
+  redeem(hash: string, space: string, now: number): Reply {
+    return this.storage.transactionSync(() => {
+      if (!this.all("SELECT name FROM sqlite_master WHERE name = 'invites'").length) return no('no-invite');
+      const [row] = this.all('SELECT until, space FROM invites WHERE hash = ?', hash);
+      if (row?.space === space) return { is: 'ok' };
+      if (!row || row.space || now >= row.until) return no('no-invite');
+      this.all('UPDATE invites SET space = ? WHERE hash = ?', space, hash);
+      return { is: 'ok' };
+    });
+  }
+  due() {
+    return undefined;
+  }
+  tidy() {
+    return false;
+  }
+}

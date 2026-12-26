@@ -1,0 +1,28 @@
+{
+  "revision": "ce1a31a41a3b761461ba371e2dd4a973ef580a79",
+  "files": {
+    "build/build-info.ts": "d63999c8f6810e8593dc44cb1ab11522cb044185e1c0a70ed65d326fad797d10",
+    "build/csp.ts": "c8edfd6d87764d334634d6fd174216404f1d75ab222cb151404dbf2bb86f9941",
+    "build/service-worker.ts": "6d48e279a40ab7e162357e3b50192cb4ad2e810c09782cb9bb41133f12a7617f",
+    "relay/core.ts": "41e38b5665a5af410b80767a41188e82524d620f0d07f5d2d510b95b6ed8c9b9",
+    "relay/test-server.ts": "cdde0068a3b0a3881084a13b7f264780b257009244b85a20fb89402c9474f742",
+    "scripts/check-kit.mjs": "8acefcdc55005cd88b305ca63aee90e853db017eb6c9ac13d7acff0a00662641",
+    "scripts/check-lock-age.mjs": "e5741277441e7bd2e75b984952fefebd550490b058baeebe7317516478e68cfa",
+    "scripts/check-size.mjs": "f1d0d9a0233e1fd2994571a93e4529e69f3d64f24343859cba3940f97f24765f",
+    "scripts/make-icons.mjs": "ac89709758baaa450780a40e5b5f085ba25643aa24583c7de5ba6a981c746744",
+    "src/data-controls.ts": "60f9bfa3af256d06f414db41eb687ba8c333bd6233c23ccb2b47806fed9d97e1",
+    "src/data.ts": "ecf8292556fa9ad9735e11b49d520d85eb318e54e8def70f4171dfb2aae3369c",
+    "src/dom.ts": "1e35359d0edcb80ed0ca7af886012406e974f39a1ec28c2bdf010f5b6e0b8fc3",
+    "src/updates.ts": "f9dbec3d7708777fddbb9652df7dadba4d95238aee834531d39cf87921e4b25f",
+    "templates/dependabot.yml": "a702f3753e07f34311bdd9ad25e2321a8e7fe161d0eaed188abbb72af24a59ef",
+    "templates/npmrc": "4662425789f654805c24cc33e3419cecddb846606739d4da928d90a8e3bde35c",
+    "templates/pages.yml": "e93714c0a389dcf153df96a0b530d3c2217a6dc3b4de774187d6da73cb0b1d09",
+    "src/sync/crypto.ts": "e9035910c63c765772f9cb5161e544769fa9cc5280fe135ba30bdbb99e3af124",
+    "src/sync/host.ts": "5e11c47a9b8beb4a2a4b0e62e39228bb6aee64cb15477c3333e4eb9c9cc255f5",
+    "src/sync/link.ts": "939660909f9cfe3d02725c66e783b74cfeaf7325b58ed2579507650f5102388b",
+    "src/sync/local.ts": "4916bb1eb47ef9bb297fd08387024f5a8fcd1ff4a76a1792c08abe5fc12d5c26",
+    "src/sync/merge.ts": "d1d3c3b791479a66d684163741fa2d3dda1f26ff604f3bb8dddbf91d36ba4893",
+    "src/sync/sync.ts": "f492a9194cb3e49943ecebe3af28ce0c7bcc7e23202f3ed6ae1207b70c004ae0",
+    "src/sync/ui.ts": "adf3bda7f2ea2ae33043c4247dc8e0238e313fa2abff347640fa76792f818e8a"
+  }
+}

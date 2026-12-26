@@ -28,7 +28,8 @@ jobs:
           cache: npm
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       # Before anything is installed.
-      - run: node scripts/check-lock-age.mjs
+      - run: node kit/scripts/check-lock-age.mjs
+      - run: node kit/scripts/check-kit.mjs
       - run: npm ci
       - run: npm test
       # Stamps the checked-out commit into the footer.

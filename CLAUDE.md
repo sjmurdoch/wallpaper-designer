@@ -4,6 +4,6 @@
 
 **Develop on `main`.** Commit and push directly to it, unless told otherwise for a particular piece of work. This overrides any per-session instruction to work on a `claude/*` branch.
 
-Pushing to `main` deploys once every test passes. Run `npm test`, `npm run build` and `npm run e2e` first. `README.md` has the details, and `docs/` the designs.
+Pushing to `main` deploys once every test passes. Run `npm test`, `npm run build` and `npm run e2e` first. `kit/` is copied from the `web-dev` repository: do not edit it here, as CI checks it. `README.md` has the details, `TODO.md` the outstanding work, and `docs/` the designs.
 
-Use no package published in the last 7 days: `node scripts/check-lock-age.mjs` checks.
+Use no package published in the last 7 days: `node kit/scripts/check-lock-age.mjs` checks.

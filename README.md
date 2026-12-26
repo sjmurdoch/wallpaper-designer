@@ -9,6 +9,7 @@ Upload an image and turn it into a seamless repeating wallpaper. Everything runs
 - See the design at real scale in a 3D sitting room of the 1870s, the time of William Morris. The room follows every change if the device is fast enough. If not, it redraws when you press "Update room". The "Live" checkbox overrides the choice.
 - Render a realistic picture of the room with "Render photo". It traces how light bounces between surfaces, which takes from under a minute to a few minutes. It needs a browser with WebGPU, and runs only when you press the button.
 - Export one seamless tile, or a finished wallpaper at common screen sizes. Wallpapers use the size shown in the preview, where one copy is that many pixels wide.
+- Save designs by name, and share them between your devices with **Saved designs → Sync**. It is turned on once with an invite link, and each further device joins with a link made on the first. Designs are encrypted before they leave the device. The image is not saved or shared. The service is in the `web-dev` repository.
 - Download a specification: a [TOML](https://toml.io) file with the image's name and size, the crop, the tiling and its parameters, the colours and the room view. Load it, or drop it on the page, to return to the design. The image is not in the file, so open that too, in either order.
 
 ## Deploy
@@ -32,7 +33,7 @@ Each piece of furniture is a separate object. Colours are a little softer than i
 
 ## Develop
 
-Needs Node 22 or later, and [uv](https://docs.astral.sh/uv/) for the browser tests.
+Needs Node 22.18 or later, and [uv](https://docs.astral.sh/uv/) for the browser tests.
 
 ```bash
 npm ci
