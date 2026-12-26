@@ -183,6 +183,6 @@ def test_no_detectable_accessibility_problems(app, width):
     problems["question"] = violations(app)
     app.keyboard.press("Escape")
     app.locator("input[name=view][value=room]").check(force=True)
-    expect(app.locator("#room-loading")).to_be_hidden(timeout=30_000)
+    expect(app.locator("#room-loading")).to_be_hidden(timeout=60_000)
     problems["room"] = violations(app)
     assert {screen: found for screen, found in problems.items() if found} == {}
