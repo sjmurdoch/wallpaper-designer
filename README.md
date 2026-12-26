@@ -39,6 +39,8 @@ npm ci
 npm run dev
 ```
 
+Packages published less than 7 days ago are not used, in case one was compromised. `.npmrc` stops `npm install` choosing one, which needs npm 11.10 or later, and the workflow checks the lockfile.
+
 Run the tests:
 
 ```bash

@@ -13,17 +13,17 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
-    "@types/three": "^0.188.0",
+    "@types/three": "^0.187.0",
     "typescript": "^7.1.2",
-    "vite": "^8.4.6",
+    "vite": "^8.4.4",
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "@fontsource-variable/hanken-grotesk": "^6.0.0",
+    "@fontsource-variable/hanken-grotesk": "^5.3.1",
     "oidn-webgpu": "^0.7.1",
     "oidn-weights": "^2.3.0-1",
     "smol-toml": "^1.9.1",
-    "three": "^0.188.0",
+    "three": "^0.187.0",
     "three-gpu-pathtracer": "^0.0.31",
     "three-mesh-bvh": "^0.10.1"
   }
