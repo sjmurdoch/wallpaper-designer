@@ -15,4 +15,4 @@ dependencies = [
 package = false
 
 [tool.pytest.ini_options]
-addopts = "-n 4 --output=e2e/artifacts --screenshot=only-on-failure"
+addopts = "-n 4 --output=e2e/artifacts --screenshot=only-on-failure --dist loadgroup"

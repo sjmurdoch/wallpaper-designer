@@ -36,6 +36,10 @@ def difference(a, b):
     return np.abs(a - b).mean()
 
 
+# Tracing light in software takes every processor, so two at once starve each other.
+one_at_a_time = pytest.mark.xdist_group("photo")
+
+
 @pytest.fixture
 def fast(page):
     page.add_init_script(FAST)
@@ -180,6 +184,7 @@ def test_photo_without_webgpu_explains_itself(fast, app):
     assert difference(before[200:], shown(app)[200:]) > 2
 
 
+@one_at_a_time
 def test_photo_renders_once_when_asked(webgpu_app):
     """Software rendering is too slow to finish a photo, but it can start one."""
     app = webgpu_app
@@ -215,6 +220,7 @@ def test_photo_renders_once_when_asked(webgpu_app):
     expect(note).not_to_contain_text(re.compile("photo|Tracing"), timeout=slowly)
 
 
+@one_at_a_time
 def test_photo_has_a_design_changed_while_the_room_was_closed(webgpu_app):
     """https://github.com/sjmurdoch/wallpaper-designer/issues/1"""
     app = webgpu_app
