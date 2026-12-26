@@ -131,8 +131,14 @@ function trim(
 ): void {
   const degrees = (Math.atan2(-(to[1] - from[1]), to[0] - from[0]) * 180) / Math.PI;
   b.at([from[0], 0, from[1]], degrees, () => {
+    // Strips on two walls overlap at a corner. Ending a millimetre short, and being a hair
+    // taller on every other wall, keeps their faces from coinciding, which Blender draws black.
+    const proud = from[1] === to[1] ? 0 : 0.0005;
     const strip = (low: number, high: number, depth: number, material: Material = m.paint) =>
-      b.box([length + 2 * depth, high - low, depth], [length / 2, low, depth / 2], material);
+      b.box(
+        [length + 2 * depth - 0.002, high - low + 2 * proud, depth],
+        [length / 2, low - proud, depth / 2], material,
+      );
     strip(RAIL - 0.02, RAIL + 0.02, 0.045);
     strip(RAIL + 0.02, RAIL + 0.035, 0.03);
     strip(CEILING - 0.05, CEILING, 0.06, m.plaster);
