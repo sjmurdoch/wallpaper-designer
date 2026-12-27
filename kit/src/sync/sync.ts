@@ -113,6 +113,8 @@ interface Renamed {
 }
 interface Link {
   code: string;
+  /** Proves that this device made the link. Never in the link itself. Links from older versions have none. */
+  opener?: string;
   until: number;
   claim?: { name: string; pub: string; rec: string; device: string; digits: string };
 }
@@ -415,8 +417,9 @@ export class Sync {
     const bytes = random(10);
     const { id, token } = await joinKeys(bytes);
     const code = toCode(bytes);
-    this.expect(await this.post(`join/${id}`, { op: 'open', token }));
-    this.links.push({ code, until: this.now() + DAY });
+    const opener = hex(random(32));
+    this.expect(await this.post(`join/${id}`, { op: 'open', token, opener }));
+    this.links.push({ code, opener, until: this.now() + DAY });
     await this.saveLinks();
     return code;
   }
@@ -435,7 +438,7 @@ export class Sync {
       const secret = await seal(await sharedKey(this.me.keys.privateKey, claim.pub, `join ${id}`), toBase64(this.me.secret), id);
       data = toBase64(await seal(key, { pub: this.me.keys.publicKey, secret: toBase64(secret) }, 'answer'));
     }
-    this.expect(await this.post(`join/${id}`, { op: 'answer', token, data }));
+    this.expect(await this.post(`join/${id}`, { op: 'answer', token, opener: link.opener, data }));
     this.links = this.links.filter((l) => l !== link);
     await this.saveLinks();
     this.tell();

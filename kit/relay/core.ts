@@ -30,6 +30,8 @@ export const LIMITS = {
   /** A new space that nothing moved to. */
   unused: 7 * DAY,
   join: DAY,
+  /** A link that no longer works is remembered this long, so that nobody can open it again as their own. */
+  joinMarker: 30 * DAY,
   invite: 30 * DAY,
   /** How often an ordinary read records that a device was heard from. */
   heard: 5 * 60_000,
@@ -324,20 +326,29 @@ export class Space extends Stored {
 
 const mark = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
 
-/** One link for adding a device. Whoever claims it first is the only one who can be let in. */
+/**
+ * One link for adding a device. Whoever claims it first is the only one who can be let in.
+ *
+ * Anyone who sees the link can make its token. So the device that opened it also
+ * has a secret that is not in the link, and only that device can answer. Otherwise,
+ * someone else could answer first, and bring the new device into a space of theirs.
+ */
 export class Join extends Stored {
   handle(request: SpaceRequest, now: number): Reply {
     return this.storage.transactionSync(() => {
-      const { op, auth, claimant, data } = request;
+      const { op, auth, claimant, opener, data } = request;
       if (op === 'open') {
-        if (this.exists) return this.get('auth') === auth ? { is: 'ok' } : no('taken');
+        if (this.exists) return this.get('auth') === auth && this.get('opener') === opener && !this.get('done') ? { is: 'ok' } : no('taken');
         this.all('CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID');
         this.set('auth', auth);
+        // Older versions of the apps do not send one.
+        if (opener) this.set('opener', opener);
         this.set('until', now + LIMITS.join);
+        this.set('erase', now + LIMITS.join + LIMITS.joinMarker);
         return { is: 'ok' };
       }
       // The deadline is checked here, not left to an alarm, which can be late.
-      if (!this.exists || this.get('auth') !== auth || now >= this.get<number>('until')!) return no('missing');
+      if (!this.exists || this.get('auth') !== auth || this.get('done') || now >= this.get<number>('until')!) return no('missing');
       const claim = this.get<{ claimant: string; data: string }>('claim');
       const answer = this.get<{ is: string; data?: string }>('answer');
       switch (op) {
@@ -348,6 +359,7 @@ export class Join extends Stored {
         case 'look':
           return claim ? { is: 'claimed', data: claim.data } : no('waiting');
         case 'answer':
+          if (this.get('opener') && this.get('opener') !== opener) return no('forbidden');
           if (!claim) return no('waiting');
           if (!answer) this.set('answer', data ? { is: 'yes', data } : { is: 'no' });
           return { is: 'ok' };
@@ -356,20 +368,35 @@ export class Join extends Stored {
           if (claim?.claimant !== claimant) return no('used');
           return answer ?? no('waiting');
         case 'done':
-          if (claim && claim.claimant !== claimant) return no('used');
-          this.set('until', 0);
-          for (const key of ['claim', 'answer']) this.all('DELETE FROM meta WHERE k = ?', key);
+          if (claim?.claimant !== claimant) return no('used');
+          if (!answer) return no('waiting');
+          this.set('done', true);
+          this.forget();
           return { is: 'ok' };
         default:
           return no('unknown');
       }
     });
   }
-  due(): number | undefined {
-    return this.exists ? this.get<number>('until') : undefined;
+  private forget(): void {
+    this.all("DELETE FROM meta WHERE k IN ('claim', 'answer')");
+  }
+  /** Links from before there was a marker have only `until`. */
+  private erase(): number {
+    return this.get<number>('erase') ?? this.get<number>('until')!;
+  }
+  due(now: number): number | undefined {
+    if (!this.exists) return undefined;
+    const until = this.get<number>('until')!;
+    return now < until && !this.get('done') ? until : this.erase();
   }
   tidy(now: number): boolean {
-    return this.exists && now >= this.get<number>('until')!;
+    return this.storage.transactionSync(() => {
+      if (!this.exists) return false;
+      if (now >= this.erase()) return true;
+      if (now >= this.get<number>('until')!) this.forget();
+      return false;
+    });
   }
 }
 

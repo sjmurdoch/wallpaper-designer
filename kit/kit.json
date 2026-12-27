@@ -1,11 +1,11 @@
 {
-  "revision": "8beea06754508528cd958380b8b67ed937b93eec",
+  "revision": "eac8e95dcdd61e17851e26a1fd9455bc9fdbc9c0",
   "files": {
     "build/build-info.ts": "d63999c8f6810e8593dc44cb1ab11522cb044185e1c0a70ed65d326fad797d10",
     "build/csp.ts": "c8edfd6d87764d334634d6fd174216404f1d75ab222cb151404dbf2bb86f9941",
     "build/service-worker.ts": "6d48e279a40ab7e162357e3b50192cb4ad2e810c09782cb9bb41133f12a7617f",
-    "relay/core.ts": "871005c47eb39c391bdf836e2cb6153aad29af1dab3385c476423812a701f412",
-    "relay/test-server.ts": "bb9cf82389878d5f6aea1f0ce6b21892637e154329e8c018b884a7c323dea000",
+    "relay/core.ts": "6aabdcf5cc1109c60c6801364b3027c2f7582d970c9fd3c081aec17546c6d258",
+    "relay/test-server.ts": "21a42437a8dc352b2e97f90810ac9f0a55f4793d38aed0e81a2683bfc818425e",
     "scripts/check-kit.mjs": "8acefcdc55005cd88b305ca63aee90e853db017eb6c9ac13d7acff0a00662641",
     "scripts/check-lock-age.mjs": "e5741277441e7bd2e75b984952fefebd550490b058baeebe7317516478e68cfa",
     "scripts/check-size.mjs": "f1d0d9a0233e1fd2994571a93e4529e69f3d64f24343859cba3940f97f24765f",
@@ -22,7 +22,7 @@
     "src/sync/link.ts": "939660909f9cfe3d02725c66e783b74cfeaf7325b58ed2579507650f5102388b",
     "src/sync/local.ts": "4916bb1eb47ef9bb297fd08387024f5a8fcd1ff4a76a1792c08abe5fc12d5c26",
     "src/sync/merge.ts": "d1d3c3b791479a66d684163741fa2d3dda1f26ff604f3bb8dddbf91d36ba4893",
-    "src/sync/sync.ts": "6c3c022805d3e215ba9bf3a5a310c25c0cf9245e8104859d98061ba467b1070c",
+    "src/sync/sync.ts": "633431228330ccb2a9de939563a52b9120822acfa4a4a3396a317fd4f25374c5",
     "src/sync/ui.ts": "1208f8c960774100e3458fb3400e911a0578e5b144ed50d8d0f5bf7ca403dc64"
   }
 }

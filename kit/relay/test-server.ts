@@ -56,6 +56,7 @@ export class LocalRelay {
     const { token, ...rest } = structuredClone(body);
     const call = { ...rest, auth: hash(String(token)) };
     if (kind === 'join') {
+      for (const key of ['claimant', 'opener']) if (call[key]) call[key] = hash(String(call[key]));
       if (!this.joins.has(id)) this.joins.set(id, new Join(sqlite()));
       return this.joins.get(id)!.handle(call, now);
     }
