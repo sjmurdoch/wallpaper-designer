@@ -133,6 +133,27 @@ def test_two_devices_share_designs(another):
     expect(names(laptop)).to_have_text(["Attic", "Hall"])
 
 
+def test_a_tab_with_an_older_version_says_why_it_cannot_save(another):
+    laptop = another(f"#invite=test-{uuid.uuid4().hex}")
+    sync = laptop.locator("#sync")
+    sync.get_by_role("button", name="Turn on sync").click()
+    expect(sync).to_contain_text("(this device)")
+    # As a newer version does, when it is opened in another tab.
+    laptop.evaluate("""() => new Promise((resolve) => {
+    const request = indexedDB.open('wallpaper-designer:sync');
+    request.onsuccess = () => {
+      const tx = request.result.transaction('meta', 'readwrite');
+      const store = tx.objectStore('meta');
+      const me = store.get('me');
+      me.onsuccess = () => store.put({ ...me.result, v: 99, rev: me.result.rev + 1 }, 'me');
+      tx.oncomplete = () => { request.result.close(); resolve(); };
+    };
+  })""")
+    save(laptop, "Hall")
+    expect(laptop.locator("#saved-note")).to_contain_text("newer version")
+    expect(names(laptop)).to_have_count(0)
+
+
 def test_designs_are_exported_imported_and_deleted(app, tmp_path):
     set_hue(app, 90)
     save(app, "Hall")

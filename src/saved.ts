@@ -84,7 +84,9 @@ export function bindSaved(section: HTMLElement, options: {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
   }
   function keep(next: Saved[], done: string): void {
-    const failed = () => say("There is no room to save this here. Download a specification instead.");
+    const failed = (error?: unknown) => say((error as { code?: string } | undefined)?.code === "update"
+      ? "Not saved. A newer version of the app is open in another window. Close every window of the app, then open it again."
+      : "There is no room to save this here. Download a specification instead.");
     try {
       if (host?.on) host.save(next).catch(failed);
       else store(next);
