@@ -29,7 +29,7 @@ In the Export section, "Export to Blender" saves the furnished room, with your d
 3. Select "View from the app" in the list of objects, then choose View > Cameras > Set Active Object as Camera.
 4. In the render properties, set the render engine to Cycles, then choose Render > Render Image.
 
-Each piece of furniture is a separate object. Colours are a little softer than in the app, because Blender handles them differently. The photographs of the fireplace tiles are © Victoria and Albert Museum, London, and are for non-commercial use only. How the export works is described in `docs/PLAN-blender.md`.
+Each piece of furniture is a separate object. Colours are a little softer than in the app, because Blender handles them differently. The photographs of the fireplace tiles are © Victoria and Albert Museum, London, and are for non-commercial use only. How the export works is described in `docs/blender.md`.
 
 ## Develop
 
