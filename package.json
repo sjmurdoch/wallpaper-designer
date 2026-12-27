@@ -9,7 +9,7 @@
     "test": "vitest run",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "e2e": "uv run --project e2e pytest e2e"
+    "e2e": "uv run --project e2e pytest e2e -m \"not photo\" && uv run --project e2e pytest e2e -m photo -n 0"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

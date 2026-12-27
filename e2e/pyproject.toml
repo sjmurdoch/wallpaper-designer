@@ -15,4 +15,5 @@ dependencies = [
 package = false
 
 [tool.pytest.ini_options]
-addopts = "-n 4 --output=e2e/artifacts --screenshot=only-on-failure --dist loadgroup"
+addopts = "-n 4 --output=e2e/artifacts --screenshot=only-on-failure"
+markers = ["photo: traces light in software, which takes every processor, so these run alone"]
