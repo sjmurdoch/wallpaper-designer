@@ -22,6 +22,8 @@ export interface SyncOptions {
   kinds: Kinds;
   relay: string;
   local: Local;
+  /** Being out of date could do harm, so the relay must prove, in every check, that its answer is not an old one. */
+  prove?: boolean;
   /** Data changed elsewhere. Called with nothing of the app's waiting to be saved. */
   onChange?(data: Plain, conflicts: Conflict[]): void;
   onStatus?(status: Status): void;
@@ -96,8 +98,18 @@ interface Entry {
   data?: Uint8Array<ArrayBuffer>;
   /** Its number, once the relay has it. It stays here until it is read back. */
   ack?: number;
-  /** Only to be added if nothing is newer than this. */
-  ifHead?: number;
+  /** Only to be added if nothing is newer than what this names. */
+  only?: Claim | undefined;
+}
+interface Claim {
+  /** Its own, as numbers can be used again. */
+  id: string;
+  ifHead: number;
+}
+/** New names for what changes replace: a new number, or for a refused claim, what it would have replaced. */
+interface Renamed {
+  ids: Map<string, string>;
+  refused: Map<string, Record<string, string[]>>;
 }
 interface Link {
   code: string;
@@ -162,7 +174,7 @@ export class Sync {
   private asked: { wall: number; steady: number } | undefined;
   private othersActive = -Infinity;
   private blocked: Status['why'];
-  private refused: number[] = [];
+  private refused = new Set<string>();
   /** Goes up when the app is given something it had not seen. */
   private generation = 0;
   private running: Promise<unknown> = Promise.resolve();
@@ -257,11 +269,11 @@ export class Sync {
       await this.record(changes);
       return 'unconfirmed';
     }
-    await this.record(changes, this.me.pos);
-    const n = this.me.n;
+    const id = newId();
+    await this.record(changes, { id, ifHead: this.me.pos });
     await this.step();
-    if (this.refused.includes(n)) return 'refused';
-    return [...this.outbox.values()].some((entry) => entry.ifHead !== undefined && entry.ack === undefined) ? 'unconfirmed' : 'accepted';
+    if (this.refused.has(id)) return 'refused';
+    return [...this.outbox.values()].some((entry) => entry.only?.id === id && entry.ack === undefined) ? 'unconfirmed' : 'accepted';
   }
 
   /**
@@ -314,14 +326,14 @@ export class Sync {
   }
 
   /** Checks on opening, on returning, and regularly while the page is visible. */
-  start(options: { prove?: boolean } = {}): void {
+  start(): void {
     this.stopPolling();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let failures = 0;
     const check = async () => {
       clearTimeout(timer);
       if (document.visibilityState === 'visible') {
-        failures = (await this.step(options.prove)) ? 0 : failures + 1;
+        failures = (await this.step()) ? 0 : failures + 1;
         const wait = this.clock() - this.othersActive < 120_000 ? 5_000 : 30_000;
         clearTimeout(timer);
         timer = setTimeout(check, Math.min(wait * 2 ** Math.max(0, failures - 3), 300_000) * (0.9 + Math.random() * 0.2));
@@ -506,7 +518,7 @@ export class Sync {
         handover.keys[rec] = toBase64(await seal(shared, toBase64(secret), next.id));
       }
       const sealed = toBase64(await seal(keys.key, handover, `move|${keys.id}`));
-      const reply = await this.call(keys, { op: 'move', ifHead: me.pos, handover: sealed });
+      const reply = await this.call(keys, { op: 'move', ifHead: me.pos, after: me.pos, mark: me.mark, handover: sealed });
       // Someone wrote meanwhile, or moved it first. Take that in, and start again.
       if (reply.is === 'newer') continue;
       if (reply.is === 'moved') {
@@ -555,7 +567,7 @@ export class Sync {
     return result;
   }
 
-  private record(changes: Change[], ifHead?: number): Promise<void> {
+  private record(changes: Change[], only?: Claim): Promise<void> {
     if (!this.me) throw new Error('sync is off');
     if (!changes.length) return Promise.resolve();
     // Shown at once, under a provisional ID until it has been saved.
@@ -572,11 +584,11 @@ export class Sync {
       try {
         const saved = await this.update(async (tx, me) => {
           const entries: [number, Entry][] = [];
-          // Usually one. Only a very large change is divided.
-          for (const part of chunk(changes, BATCH)) {
+          // Usually one. Only a very large change is divided, and never a claim, which must succeed or fail as one.
+          for (const part of only ? [changes] : chunk(changes, BATCH)) {
             const n = ++me.n;
             const key = Math.max(0, ...this.outbox.keys(), ...entries.map(([k]) => k)) + 1;
-            const entry: Entry = { device: me.device, n, at, changes: part, ...(ifHead === undefined ? {} : { ifHead }) };
+            const entry: Entry = { device: me.device, n, at, changes: part, ...(only && { only }) };
             this.restamp(part);
             tx.put('outbox', key, entry);
             entries.push([key, entry]);
@@ -594,7 +606,7 @@ export class Sync {
         this.tell();
       }
     }).then(() => {
-      if (ifHead === undefined) void this.step();
+      if (!only) void this.step();
     });
   }
 
@@ -712,7 +724,7 @@ export class Sync {
   }
 
   /** Sends, then reads. Returns false if the relay could not be reached, or sync has stopped. */
-  step(prove = false): Promise<boolean> {
+  step(prove = this.options.prove ?? false): Promise<boolean> {
     return this.exclusive(async () => {
       try {
         return await this.exchange(prove);
@@ -725,7 +737,7 @@ export class Sync {
       }
     });
   }
-  private async exchange(prove = false): Promise<boolean> {
+  private async exchange(prove = this.options.prove ?? false): Promise<boolean> {
     await this.enqueue(() => this.fromOtherTab());
     if (!this.me || !this.keys || this.me.why || this.me.moved) return false;
     if (this.me.activate) {
@@ -744,9 +756,9 @@ export class Sync {
 
   private async send(): Promise<boolean> {
     for (let turn = 0; turn < 1000; turn++) {
-      const { keys } = this;
+      const { keys, me } = this;
       const [key, entry] = [...this.outbox].sort(([a], [b]) => a - b).find(([, e]) => e.ack === undefined) ?? [];
-      if (key === undefined || !entry || !keys) return true;
+      if (key === undefined || !entry || !keys || !me) return true;
       if (!entry.data) {
         const { device, n, at, changes, merge } = entry;
         const data = await seal(keys.key, { v: this.options.version, at, changes, merge }, this.context(keys, `${device}|${n}`));
@@ -760,26 +772,29 @@ export class Sync {
       }
       // Another tab dealt with it, in a browser without locks: look again.
       if (!entry.data) continue;
-      const { device, n, ifHead } = entry;
-      const reply = await this.call(keys, { op: 'add', device, n, data: toBase64(entry.data), ifHead });
+      const { device, n, only } = entry;
+      const reply = await this.call(keys, { op: 'add', device, n, data: toBase64(entry.data), ifHead: only?.ifHead, after: me.pos, mark: me.mark });
       switch (reply.is) {
         case 'ok':
           await this.enqueue(() => this.update(async (tx) => tx.put('outbox', key, Object.assign(entry, { ack: reply.no }))));
           if (this.blocked === 'full') this.blocked = undefined;
           break;
         case 'newer':
-          // Someone was first. Later changes move up to fill the gap in the numbers.
-          this.refused.push(n);
+          // Someone was first. Its number is not used again: if the relay had
+          // accepted it and was then restored, two changes would share one.
+          if (only) this.refused.add(only.id);
           await this.enqueue(async () => {
-            await this.renumber(device, n, key);
+            await this.renumber(newId(), 1, key);
             if (!this.pending) this.show();
+            this.reintroduce();
           });
           break;
         case 'clash':
           await this.enqueue(() => this.becomeCopy());
           break;
         case 'gap':
-          // The relay has lost something this device sent.
+        case 'rewound':
+          // The relay has lost something this device sent, or had read.
           await this.resync(keys, true);
           break;
         case 'full':
@@ -795,7 +810,7 @@ export class Sync {
   /** Gives waiting changes new numbers, from `first`, as if sent by `device`. */
   private async renumber(device: string, first: number, drop?: number, also?: (tx: Tx, me: Me) => void): Promise<void> {
     let next = this.outbox;
-    const renamed = new Map<string, string>();
+    const renamed: Renamed = { ids: new Map(), refused: new Map() };
     await this.update(async (tx, me) => {
       // Inside, as `update` may first have read what another tab saved.
       const waiting = [...this.outbox].filter(([, e]) => e.ack === undefined).sort(([a], [b]) => a - b);
@@ -804,6 +819,7 @@ export class Sync {
       me.n = first - 1;
       for (const [key, entry] of waiting) {
         if (key === drop) {
+          this.leaveOut(entry, renamed);
           tx.delete('outbox', key);
           next.delete(key);
           continue;
@@ -816,7 +832,7 @@ export class Sync {
       also?.(tx, me);
     });
     this.outbox = next;
-    for (const [from, to] of this.stamps) this.stamps.set(from, renamed.get(to) ?? to);
+    for (const [from, to] of this.stamps) this.stamps.set(from, renamed.ids.get(to) ?? to);
   }
 
   /** Another device has this one's identity: storage was copied. Take a new one. */
@@ -887,6 +903,7 @@ export class Sync {
   }
 
   private async receive(prove: boolean): Promise<boolean> {
+    let unsent = false;
     for (let turn = 0; turn < 10_000; turn++) {
       const { me, keys } = this;
       if (!me || !keys) return false;
@@ -914,10 +931,21 @@ export class Sync {
         batches.push({ batch, no: blob.no, mark: blob.mark });
       }
       if (batches.some(({ batch }) => batch.device !== me.device)) this.othersActive = this.clock();
-      await this.enqueue(() => this.take(batches, reply.heard, offset));
+      await this.enqueue(async () => {
+        if (this.copied(reply.blobs)) {
+          await this.becomeCopy();
+          unsent = true;
+        }
+        if (await this.take(batches, reply.heard, reply.head, offset)) unsent = true;
+      });
       this.blocked = newer ? 'update' : this.blocked === 'full' ? 'full' : undefined;
       if (newer) return true;
       if (reply.more) continue;
+      if (unsent) {
+        unsent = false;
+        if (!(await this.send())) return false;
+        continue;
+      }
       this.asked = asked;
       await this.maybeSnapshot(keys, reply);
       return true;
@@ -925,10 +953,35 @@ export class Sync {
     return false;
   }
 
-  /** Applies what was read and moves the position, together. */
-  private async take(batches: { batch: Batch; no: number; mark: string }[], heard: Me['heard'], offset: number): Promise<void> {
+  /**
+   * Whether a copy of this device has used the number of something here. Then
+   * what is read is not what was sent, to the byte, or nothing was sent yet.
+   */
+  private copied(blobs: { device: string; n: number; data: string }[]): boolean {
+    const others = [...this.outbox.values()].filter(({ device, n, data }) =>
+      blobs.some((blob) => blob.device === device && blob.n === n && !(data && toBase64(data) === blob.data)),
+    );
+    for (const entry of others) {
+      if (entry.ack === undefined) continue;
+      // The relay had confirmed it, and was then restored to before that.
+      delete entry.ack;
+      delete entry.only;
+    }
+    return others.length > 0;
+  }
+
+  /** Applies what was read and moves the position, together. Returns true if the relay has lost something, now waiting again. */
+  private async take(
+    batches: { batch: Batch; no: number; mark: string }[],
+    heard: Me['heard'],
+    /** How many changes the relay has. */
+    head: number,
+    offset: number,
+  ): Promise<boolean> {
+    const beyond = [...this.outbox.values()].some(({ ack }) => ack !== undefined && ack > head);
     const same = Object.keys(heard).length === Object.keys(this.me!.heard).length && Object.entries(heard).every(([k, v]) => this.me!.heard[k] === v);
-    if (!batches.length && same && Math.abs(offset - this.me!.offset) < 1000) return;
+    if (!batches.length && !beyond && same && Math.abs(offset - this.me!.offset) < 1000) return false;
+    let again = false;
     let base = this.base;
     const gone: number[] = [];
     const lost: { kind: string; id: string; fields: Record<string, unknown> }[] = [];
@@ -959,11 +1012,14 @@ export class Sync {
       me.seen = base.seen;
       for (const id of touched) tx.put('records', id, base.records.get(id) ?? null);
       for (const [key, entry] of this.outbox) {
-        if (entry.ack === undefined || entry.ack > me.pos) continue;
+        if (entry.ack === undefined || (entry.ack > me.pos && entry.ack <= head)) continue;
         if ((base.seen[entry.device] ?? 0) < entry.n) {
-          // The relay lost it, and has since used its number for something else.
+          // The relay lost it, and may have used its number for something else.
+          // A claim was accepted, so it is now a change like any other.
           delete entry.ack;
+          delete entry.only;
           tx.put('outbox', key, entry);
+          again = true;
           continue;
         }
         gone.push(key);
@@ -977,6 +1033,7 @@ export class Sync {
     // Found both ways if both arrived at once.
     const each = new Map(lost.map((item) => [item.id, item]));
     if (each.size) this.options.onLost?.([...each.values()]);
+    return again;
   }
 
   /** Reads a whole space from the start. */
@@ -1033,6 +1090,7 @@ export class Sync {
     const { base: theirs, pos, mark } = await this.readAll(keys, also ? undefined : this.me!.device);
     await this.enqueue(async () => {
       let base = this.base;
+      let fresh = renew;
       const seen = ({ device, n }: Entry) => (base.seen[device] ?? 0) >= n;
       const apart = (tx: Tx, me: Me) => {
         const lacking = missing(this.base, theirs);
@@ -1044,15 +1102,20 @@ export class Sync {
         for (const [id, rec] of base.records) tx.put('records', id, rec);
         return lacking;
       };
-      const lacking = await this.update(async (tx, me) => {
+      await this.update(async (tx, me) => {
         // What the records sent below include. Not the merged list: they do not have what the relay does.
         const held = { ...this.base.seen };
         const lacking = apart(tx, me);
-        // If the relay had forgotten some of this device's numbers, they cannot be used again.
-        if (renew || lacking) Object.assign(me, { device: newId(), n: 0 });
         const entries = [...this.outbox].sort(([a], [b]) => a - b);
+        // What a claim follows can no longer be told.
+        const claims = entries.filter(([, { only, ack }]) => only && ack === undefined);
+        for (const [, { only }] of claims) this.refused.add(only!.id);
+        // If the relay had forgotten some of this device's numbers, or a copy
+        // of this device has used some that wait here, they cannot be used again.
+        fresh = renew || Boolean(lacking) || claims.length > 0 || entries.some(([, entry]) => entry.ack === undefined && seen(entry));
+        if (fresh) Object.assign(me, { device: newId(), n: 0 });
         const next = new Map<number, Entry>();
-        const renamed = new Map<string, string>();
+        const renamed: Renamed = { ids: new Map(), refused: new Map() };
         let key = 0;
         const add = (entry: Entry) => next.set(++key, entry);
         const parts = lacking ? chunk(lacking, BATCH) : [];
@@ -1061,33 +1124,49 @@ export class Sync {
           add({ device: me.device, n: ++me.n, at: this.now(), changes: [], merge: { records, seen: held, last: i === parts.length - 1 } }),
         );
         for (const [, entry] of entries) {
-          if (seen(entry)) continue;
+          // Only what was sent from here. A copy may have used the number of one that was not.
+          if (entry.ack !== undefined && seen(entry)) continue;
+          if (entry.ack === undefined && entry.only) {
+            this.leaveOut(entry, renamed);
+            continue;
+          }
           if (entry.device === me.device) {
             add(entry);
             continue;
           }
-          const { data: _, ack: __, ...rest } = entry;
+          const { data: _, ack: __, only: ___, ...rest } = entry;
           add(this.renumbered(rest, me.device, ++me.n, renamed));
         }
         tx.clear('outbox');
         for (const [key, entry] of next) tx.put('outbox', key, entry);
         this.outbox = next;
-        for (const [from, to] of this.stamps) this.stamps.set(from, renamed.get(to) ?? to);
-        return lacking;
+        for (const [from, to] of this.stamps) this.stamps.set(from, renamed.ids.get(to) ?? to);
       });
       this.base = base;
       this.keys = keys;
       if (!this.pending) this.show();
-      if (renew || lacking) this.reintroduce();
+      if (fresh) this.reintroduce();
     });
   }
-  private renumbered(entry: Entry, device: string, n: number, renamed: Map<string, string>): Entry {
+  private renumbered(entry: Entry, device: string, n: number, renamed: Renamed): Entry {
     const changes = structuredClone(entry.changes);
     changes.forEach((change, i) => {
-      renamed.set(`${entry.device}.${entry.n}.${i}`, `${device}.${n}.${i}`);
-      for (const heads of Object.values(change.x ?? {})) heads.forEach((id, j) => (heads[j] = renamed.get(id) ?? id));
+      renamed.ids.set(`${entry.device}.${entry.n}.${i}`, `${device}.${n}.${i}`);
+      this.relink(change, renamed);
     });
     return { ...entry, device, n, changes };
+  }
+  /** A refused claim. What replaced it must now replace what it would have: a copy of this device can use its number. */
+  private leaveOut(entry: Entry, renamed: Renamed): void {
+    structuredClone(entry.changes).forEach((change, i) => {
+      this.relink(change, renamed);
+      renamed.refused.set(`${entry.device}.${entry.n}.${i}`, change.x ?? {});
+    });
+  }
+  private relink({ x }: Change, { ids, refused }: Renamed): void {
+    for (const [field, heads] of Object.entries(x ?? {})) {
+      x![field] = [...new Set(heads.flatMap((id) => refused.get(id)?.[field] ?? (refused.has(id) ? [] : (ids.get(id) ?? id))))];
+    }
   }
   /** Tells the others which device now sends under this one's new number. */
   private reintroduce(): void {

@@ -131,7 +131,7 @@ export class Space extends Stored {
         case 'allow':
           return this.allow(request);
         case 'move':
-          if (request.ifHead !== this.head()) return no('newer');
+          if (this.lacks(request.after, request.mark) || request.ifHead !== this.head()) return no('newer');
           return this.close({ is: 'moved', handover: request.handover, until: now + LIMITS.marker });
         case 'delete':
           return this.close({ is: 'deleted', until: now + LIMITS.marker }, true);
@@ -146,6 +146,15 @@ export class Space extends Stored {
   }
   private mark(position: number): string | undefined {
     return position === 0 ? this.get('origin') : this.all('SELECT mark FROM blobs WHERE no = ?', position)[0]?.mark;
+  }
+  /**
+   * Whether this has gone back to before what a device has read, by being
+   * restored. Nothing may be stored before what it is based on, or devices
+   * that had read that and devices that had not would never agree.
+   * Devices with an older version of the app do not say what they have read.
+   */
+  private lacks(after: number | undefined, known: string): boolean {
+    return after !== undefined && (after > this.head() || this.mark(after) !== known);
   }
   /** The last blob dropped: anyone behind it needs the snapshot. */
   private dropped(): number {
@@ -163,7 +172,19 @@ export class Space extends Stored {
     return { is: 'ok' };
   }
 
-  private add({ device, n, hash, data, ifHead }: SpaceRequest, now: number): Reply {
+  /**
+   * Notes when a device was heard from. The reply then waits until this is
+   * confirmed, which an instance that has been replaced cannot do. The value
+   * always differs, as SQLite writes nothing for one that is the same.
+   */
+  private hear(device: string, now: number): void {
+    this.all('INSERT INTO heard (device, at) VALUES (?, ?) ON CONFLICT (device) DO UPDATE SET at = CASE at WHEN excluded.at THEN at + 1 ELSE excluded.at END', device, now);
+  }
+
+  private add({ device, n, hash, data, ifHead, after, mark: known }: SpaceRequest, now: number): Reply {
+    // First, as a refusal must be confirmed too.
+    this.hear(device, now);
+    if (this.lacks(after, known)) return no('rewound');
     const last = this.all('SELECT MAX(n) AS n FROM blobs WHERE device = ?', device)[0].n ?? 0;
     if (n !== last + 1) return no('gap', { last });
     const head = this.head();
@@ -171,17 +192,14 @@ export class Space extends Stored {
     if (this.storage.size() + data.byteLength > LIMITS.space) return no('full');
     const added = { no: head + 1, mark: mark() };
     this.all('INSERT INTO blobs (no, device, n, hash, mark, at, data) VALUES (?, ?, ?, ?, ?, ?, ?)', added.no, device, n, hash, added.mark, now, data);
-    this.all('INSERT INTO heard (device, at) VALUES (?, ?) ON CONFLICT (device) DO UPDATE SET at = excluded.at', device, now);
     return { is: 'ok', ...added };
   }
 
   private read({ device, after, mark: known, fresh, prove }: SpaceRequest, now: number): Reply {
-    // With `prove`, the reply waits until the write is confirmed, which an
-    // instance that has been replaced cannot do.
     if (device) {
       const [row] = this.all('SELECT at FROM heard WHERE device = ?', device);
       if (prove || !row || now - row.at > LIMITS.heard) {
-        this.all('INSERT INTO heard (device, at) VALUES (?, ?) ON CONFLICT (device) DO UPDATE SET at = excluded.at', device, now);
+        this.hear(device, now);
       }
     }
     const head = this.head();
@@ -191,7 +209,7 @@ export class Space extends Stored {
       heard: Object.fromEntries(this.all('SELECT device, at FROM heard').map((row) => [row.device, row.at])),
     };
     const snapshot = this.get<Snapshot>('snapshot');
-    if (!fresh && (after > head || this.mark(after) !== known)) return no('rewound', common);
+    if (!fresh && this.lacks(after ?? 0, known)) return no('rewound', common);
     if (snapshot && (fresh || after < this.dropped())) {
       return { is: 'snapshot', ...common, snapshot, mark: this.mark(snapshot.upto) };
     }

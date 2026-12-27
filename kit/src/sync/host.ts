@@ -68,7 +68,7 @@ export async function openSync<T>(options: HostOptions<T>, link?: Link): Promise
     rememberOn(app, true);
     await options.forget();
     options.show(options.fromPlain(sync.data), sync.conflicts);
-    sync.start(options.prove ? { prove: true } : {});
+    sync.start();
   };
   const { combine } = options;
   if (await sync.load()) {
