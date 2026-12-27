@@ -749,7 +749,12 @@ export class Sync {
       await this.enqueue(() => this.update(async (_, me) => void (me.activate = false)));
     }
     await this.checkLinks();
-    return (await this.send()) && this.receive(prove);
+    try {
+      return (await this.send()) && (await this.receive(prove));
+    } catch (error) {
+      if (error instanceof Closed) return this.closed(error.reply);
+      throw error;
+    }
   }
 
   private async end(why: Status['why']): Promise<boolean> {
@@ -1078,7 +1083,7 @@ export class Sync {
         if (!reply.more) return { base, pos, mark };
         ({ reply } = await this.read(keys, { after: pos, mark }));
       }
-      if (reply.is !== 'snapshot' && reply.is !== 'rewound') throw new SyncError(reply.is);
+      if (reply.is !== 'snapshot' && reply.is !== 'rewound') throw new Closed(reply);
     }
     throw new Unreachable();
   }
@@ -1241,10 +1246,15 @@ export class Sync {
       }
       if (reply.is === 'deleted' || reply.is === 'missing') return void (await this.end(reply.is === 'deleted' ? 'deleted' : 'lost'));
       const found = secret;
-      return this.resync(keys, true, (me) => {
-        Object.assign(me, { secret: found, activate: true, codeSaved: false });
-        delete me.moved;
-      });
+      try {
+        return await this.resync(keys, true, (me) => {
+          Object.assign(me, { secret: found, activate: true, codeSaved: false });
+          delete me.moved;
+        });
+      } catch (error) {
+        // Closed since it was read above. Nothing has been taken from it yet: look again.
+        if (!(error instanceof Closed)) throw error;
+      }
     }
   }
 
@@ -1282,6 +1292,14 @@ export class SyncError extends Error {
   constructor(code: string) {
     super(code);
     this.code = code;
+  }
+}
+/** A space was moved or deleted while all of it was being read. */
+class Closed extends SyncError {
+  readonly reply: { is: string; [key: string]: any };
+  constructor(reply: { is: string; [key: string]: any }) {
+    super(reply.is);
+    this.reply = reply;
   }
 }
 const checksum = async (secret: Uint8Array<ArrayBuffer>) => derive(secret, 'checksum', 2);

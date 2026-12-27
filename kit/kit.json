@@ -1,5 +1,5 @@
 {
-  "revision": "eac8e95dcdd61e17851e26a1fd9455bc9fdbc9c0",
+  "revision": "62474da7ba43f1f26b782ce745872ec36c3336e9",
   "files": {
     "build/build-info.ts": "d63999c8f6810e8593dc44cb1ab11522cb044185e1c0a70ed65d326fad797d10",
     "build/csp.ts": "c8edfd6d87764d334634d6fd174216404f1d75ab222cb151404dbf2bb86f9941",
@@ -22,7 +22,7 @@
     "src/sync/link.ts": "939660909f9cfe3d02725c66e783b74cfeaf7325b58ed2579507650f5102388b",
     "src/sync/local.ts": "4916bb1eb47ef9bb297fd08387024f5a8fcd1ff4a76a1792c08abe5fc12d5c26",
     "src/sync/merge.ts": "d1d3c3b791479a66d684163741fa2d3dda1f26ff604f3bb8dddbf91d36ba4893",
-    "src/sync/sync.ts": "633431228330ccb2a9de939563a52b9120822acfa4a4a3396a317fd4f25374c5",
+    "src/sync/sync.ts": "c1964d8b4e45e74062ed4a5776364338a1abbbfa178bdeb5cc09cb420c8285ee",
     "src/sync/ui.ts": "1208f8c960774100e3458fb3400e911a0578e5b144ed50d8d0f5bf7ca403dc64"
   }
 }
