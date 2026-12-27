@@ -858,7 +858,15 @@ export class Sync {
   private async exchange(prove = this.options.prove ?? false): Promise<boolean> {
     await this.enqueue(() => this.fromOtherTab());
     const pair = this.pair();
-    if (!pair || pair.me.why || pair.me.moved) return false;
+    if (!pair || pair.me.moved) return false;
+    if (pair.me.why) {
+      if (pair.me.why !== 'lost') return false;
+      // The relay may have been lost, and since restored from a backup.
+      const { is } = await this.call(pair.keys, { op: 'read', after: pair.me.pos, mark: pair.me.mark });
+      if (is === 'missing') return false;
+      await this.enqueue(() => this.update(async (_, me) => void delete me.why));
+      return this.exchange(prove);
+    }
     if (pair.me.activate) {
       const reply = await this.call(pair.keys, { op: 'activate' });
       if (reply.is !== 'ok') return this.closed(reply, pair.keys);
@@ -990,7 +998,7 @@ export class Sync {
     if (!me || !equal(me.secret, keys.secret)) return false;
     if (reply.is === 'deleted') return this.end('deleted');
     if (reply.is === 'missing') return this.end('lost');
-    // Ending is for good, so never for a reply that nobody expected.
+    // Ending is for good, unless the space is lost and comes back, so never for a reply that nobody expected.
     if (reply.is !== 'moved') throw new SyncError(reply.is);
     const { handover, secret } = await this.handed(me, keys, reply.handover);
     if (!secret) return this.end('removed');

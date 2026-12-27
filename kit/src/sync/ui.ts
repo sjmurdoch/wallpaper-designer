@@ -73,7 +73,7 @@ export function describeStatus(status: Status, now = Date.now()): string {
     case 'ended':
       if (status.why === 'deleted') return 'The shared copy was deleted from another device. This device still has everything.';
       if (status.why === 'removed') return 'This device was removed, so it no longer syncs. It still has what it had.';
-      return 'The shared copy can no longer be found. This device still has everything.';
+      return 'The shared copy can no longer be found. This device still has everything, and will carry on if the shared copy comes back.';
   }
 }
 
@@ -99,6 +99,16 @@ export function showSync(section: HTMLElement, options: SyncUiOptions, link: Lin
   section.append(state, message, content);
   let screen = '';
   let busy = false;
+  /** What to say while sync has the data, and the app does not yet. It must not seem to be up to date. */
+  let settling = '';
+  const settle = async (text: string, work: () => Promise<unknown>) => {
+    settling = text;
+    try {
+      await work();
+    } finally {
+      settling = '';
+    }
+  };
 
   const attempt = async (work: () => Promise<unknown>) => {
     if (busy) return;
@@ -156,7 +166,6 @@ export function showSync(section: HTMLElement, options: SyncUiOptions, link: Lin
     return plan;
   };
   const joined = async () => {
-    waiting = undefined;
     // More can be entered at any time until sync has the data, and it was not agreed to replace that.
     for (let combined: string | undefined; plan!.stamp !== options.stamp() || (plan!.how === 'combine' && combined !== plan!.stamp); ) {
       if (plan!.stamp !== options.stamp()) {
@@ -182,7 +191,10 @@ export function showSync(section: HTMLElement, options: SyncUiOptions, link: Lin
         if (result === 'joined') await attempt(() => sync.leave());
         return;
       }
-      if (result === 'joined') return void (await attempt(joined));
+      if (result === 'joined') {
+        // Still waiting until the app has the data, or it would seem to have joined.
+        return void (await attempt(() => settle('Joining…', joined).finally(() => (waiting = undefined))));
+      }
       if (result === 'refused') {
         waiting = undefined;
         message.textContent = 'The other device did not add this one.';
@@ -223,14 +235,16 @@ export function showSync(section: HTMLElement, options: SyncUiOptions, link: Lin
         paragraph('You have an invite to turn on sync. What is on this device will be encrypted before it is sent, so only your devices can read it.'),
         paragraph(name.label),
         button('Turn on sync', async () => {
-          await sync.create(invite, named(), options.current());
-          delete link.invite;
-          // What was entered while it was being set up.
-          for (let stamp: string | undefined; stamp !== options.stamp(); ) {
-            stamp = options.stamp();
-            await sync.save(options.current());
-          }
-          await options.started();
+          await settle('Turning on sync…', async () => {
+            await sync.create(invite, named(), options.current());
+            delete link.invite;
+            // What was entered while it was being set up.
+            for (let stamp: string | undefined; stamp !== options.stamp(); ) {
+              stamp = options.stamp();
+              await sync.save(options.current());
+            }
+            await options.started();
+          });
         }),
         ' ',
         button('Cancel', async () => void delete link.invite),
@@ -280,8 +294,10 @@ export function showSync(section: HTMLElement, options: SyncUiOptions, link: Lin
         paragraph(name.label),
         button('Recover', async () => {
           if (!(await makePlan())) return;
-          await sync.recover(recovery.input.value, named());
-          await joined();
+          await settle('Joining…', async () => {
+            await sync.recover(recovery.input.value, named());
+            await joined();
+          });
         }),
       ),
     );
@@ -397,7 +413,7 @@ export function showSync(section: HTMLElement, options: SyncUiOptions, link: Lin
 
   function render(force = false) {
     const { status } = sync;
-    const text = describeStatus(status);
+    const text = status.state === 'off' ? describeStatus(status) : settling || (waiting ? 'Joining…' : describeStatus(status));
     // Rewritten only when it differs, so that a screen reader does not repeat it.
     if (state.textContent !== text) state.textContent = text;
     const now = JSON.stringify([status.state, status.devices.map((d) => [d.id, d.name, ago(d.heard, Date.now())]), status.requests, status.codeSaved, made, waiting?.digits, link]);
@@ -408,7 +424,7 @@ export function showSync(section: HTMLElement, options: SyncUiOptions, link: Lin
     const opened = [...content.querySelectorAll('details')].map((d) => d.open);
     screen = now;
     content.replaceChildren();
-    if (status.state === 'off') showOff();
+    if (status.state === 'off' || waiting) showOff();
     else if (status.state === 'moved') {
       content.append(
         paragraph('Continue to keep syncing with the others. If you did not expect this, ask them first.'),

@@ -84,6 +84,15 @@ export class LocalRelay {
     }
     return this.space(id).handle(call, now);
   }
+  /** The owner's requests, from which relay/backup.ts is made. */
+  owned(path: string, body: any, now: number): Reply {
+    const [, kind, id] = path.split('/') as [string, string, string | undefined];
+    const { secret: _, ...rest } = structuredClone(body);
+    if (kind === 'backup') return id ? this.space(id).dump(rest, now) : this.owner.dump();
+    if (!id) return this.owner.restore(rest);
+    for (const row of [...(rest.blobs ?? []), ...(rest.parts ?? [])]) if (row.data !== null) row.data = new Uint8Array(Buffer.from(row.data, 'base64'));
+    return this.space(id).restore(rest, this.owner.knows(id), now);
+  }
   static text = (reply: Reply) => JSON.stringify(reply, (_, v) => (v instanceof Uint8Array ? Buffer.from(v).toString('base64') : v));
 }
 

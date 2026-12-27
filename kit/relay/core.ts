@@ -33,6 +33,8 @@ export const LIMITS = {
   /** A link that no longer works is remembered this long, so that nobody can open it again as their own. */
   joinMarker: 30 * DAY,
   invite: 30 * DAY,
+  /** A restore that was not finished. */
+  restoring: DAY,
   /** How often an ordinary read records that a device was heard from. */
   heard: 5 * 60_000,
 };
@@ -93,6 +95,27 @@ interface Snapshot {
   parts: number;
   at: number;
 }
+/** What a space was when a backup of it was begun. */
+export interface AsOf {
+  state: string;
+  unused: boolean;
+  snapshot?: string;
+  dropped: number;
+  head: number;
+}
+/** One space as it was, to be put back. See docs/sync-backup.md. */
+export interface RestoreRequest {
+  step: 'plan' | 'begin' | 'rows' | 'finish';
+  /** Which backup, so that only one is put back at a time. */
+  backup: string;
+  at: number;
+  /** The last blob it should have. */
+  head?: number;
+  meta?: { k: string; v: string }[];
+  heard?: { device: string; at: number }[];
+  blobs?: { no: number; device: string; n: number; hash: string; mark: string; at: number; data: Uint8Array | null }[];
+  parts?: { snapshot: string; part: number; at: number; data: Uint8Array }[];
+}
 type State = { is: 'open' } | { is: 'moved'; handover: string; until: number } | { is: 'deleted'; until: number };
 
 export class Space extends Stored {
@@ -100,6 +123,8 @@ export class Space extends Stored {
   handle(request: SpaceRequest, now: number): Reply {
     return this.storage.transactionSync(() => {
       const { op, auth } = request;
+      // Nobody sees half a space. Devices take this for no answer, and try again.
+      if (this.restoring) return no('busy');
       if (op === 'create') return this.create(request, now);
       if (!this.exists) return no('missing');
       const mayWrite = auth === this.get('write');
@@ -146,6 +171,13 @@ export class Space extends Stored {
     });
   }
 
+  private tables() {
+    for (const statement of SPACE_TABLES.split(';')) if (statement.trim()) this.all(statement);
+  }
+  private get restoring(): { backup: string; since: number; head: number; meta: { k: string; v: string }[] } | undefined {
+    return this.exists ? this.get('restoring') : undefined;
+  }
+
   private head(): number {
     return this.all('SELECT MAX(no) AS head FROM blobs')[0].head ?? 0;
   }
@@ -168,7 +200,7 @@ export class Space extends Stored {
 
   private create({ read, write, provisional }: SpaceRequest, now: number): Reply {
     if (this.exists) return this.get('write') === write ? { is: 'ok' } : no('taken');
-    for (const statement of SPACE_TABLES.split(';')) if (statement.trim()) this.all(statement);
+    this.tables();
     this.set('read', read);
     this.set('write', write);
     this.set('state', { is: 'open' });
@@ -267,7 +299,7 @@ export class Space extends Stored {
   /** For the owner's page: sizes and times, as the contents cannot be read. Changes nothing. */
   about(now: number): Reply {
     return this.storage.transactionSync(() => {
-      if (!this.exists) return no('missing');
+      if (!this.exists || this.restoring) return no('missing');
       const state = this.get<State>('state')!;
       const unused = this.get<number>('unused');
       const until = state.is === 'open' ? unused : state.until;
@@ -275,6 +307,81 @@ export class Space extends Stored {
       const [blobs] = this.all('SELECT COUNT(*) AS changes, MIN(at) AS started FROM blobs');
       const [heard] = this.all('SELECT COUNT(*) AS devices, MAX(at) AS heard FROM heard');
       return { is: state.is, app: this.get('app'), until, unused: Boolean(unused), size: this.storage.size(), ...blobs, ...heard, next: this.get('next') ?? [] };
+    });
+  }
+
+  /**
+   * For a backup: first what the space is, and then, given that, a page of its
+   * blobs or a part of its snapshot. 'changed' if it is no longer the same, so
+   * that a backup is never made of two different moments. Changes nothing.
+   */
+  dump({ as, after = 0, part }: { as?: AsOf; after?: number; part?: number }, now: number): Reply {
+    return this.storage.transactionSync(() => {
+      if (!this.exists || this.restoring) return no('missing');
+      const state = this.get<State>('state')!;
+      const unused = this.get<number>('unused');
+      const until = state.is === 'open' ? unused : state.until;
+      if (until && now >= until) return no('missing');
+      const snapshot = this.get<Snapshot>('snapshot');
+      const is: AsOf = { state: state.is, unused: Boolean(unused), dropped: this.dropped(), head: this.head(), ...(snapshot && { snapshot: snapshot.id }) };
+      if (!as) return { is: 'ok', now, as: is, parts: snapshot?.parts ?? 0, meta: this.all("SELECT k, v FROM meta WHERE k <> 'restored'"), heard: this.all('SELECT device, at FROM heard') };
+      if (as.state !== is.state || as.snapshot !== is.snapshot || as.dropped !== is.dropped) return no('changed');
+      if (part !== undefined) return { is: 'ok', parts: this.all('SELECT snapshot, part, at, data FROM parts WHERE snapshot = ? AND part = ?', as.snapshot ?? '', part) };
+      const blobs: object[] = [];
+      let bytes = 0;
+      for (const row of this.all('SELECT no, LENGTH(data) AS size FROM blobs WHERE no > ? AND no <= ? ORDER BY no LIMIT ?', after, as.head, LIMITS.page)) {
+        bytes += row.size;
+        if (blobs.length && bytes > LIMITS.pageBytes) break;
+        blobs.push(this.all('SELECT no, device, n, hash, mark, at, data FROM blobs WHERE no = ?', row.no)[0]);
+      }
+      return { is: 'ok', blobs };
+    });
+  }
+
+  /**
+   * Puts back a space that is no longer here, in steps that can be repeated.
+   * It never touches one that is here, which has moved on since the backup.
+   * `known`: the owner's list has it, so it was here once.
+   */
+  restore({ step, backup, at, head = 0, meta = [], heard = [], blobs = [], parts = [] }: RestoreRequest, known: boolean, now: number): Reply {
+    return this.storage.transactionSync(() => {
+      const restoring = this.restoring;
+      if (this.exists && !restoring) return this.get('restored') === backup && step === 'finish' ? { is: 'ok' } : no('kept');
+      if (step === 'plan' || step === 'begin') {
+        const saved = new Map(meta.map(({ k, v }) => [k, JSON.parse(v)]));
+        const state = saved.get('state') as State | undefined;
+        if (!state || !['read', 'write', 'origin'].every((key) => typeof saved.get(key) === 'string')) return no('unknown');
+        const until = state.is === 'open' ? saved.get('unused') : state.until;
+        if (until && now >= until) return no('expired');
+        // It may have closed after the backup, and then been forgotten. Open again,
+        // it would divide devices between it and the space that replaced it.
+        if (known && now >= at + LIMITS.marker) return no('erased');
+        if (step === 'plan' || restoring?.backup === backup) return { is: 'ok' };
+        if (restoring) for (const name of ['meta', 'blobs', 'parts', 'heard']) this.all(`DELETE FROM ${name}`);
+        this.tables();
+        for (const row of heard) this.all('INSERT INTO heard (device, at) VALUES (?, ?)', row.device, row.at);
+        this.set('restoring', { backup, since: now, head, meta });
+        return { is: 'ok' };
+      }
+      if (restoring?.backup !== backup) return no('missing');
+      if (step === 'rows') {
+        for (const b of blobs) {
+          this.all('INSERT OR REPLACE INTO blobs (no, device, n, hash, mark, at, data) VALUES (?, ?, ?, ?, ?, ?, ?)', b.no, b.device, b.n, b.hash, b.mark, b.at, b.data);
+        }
+        for (const p of parts) this.all('INSERT OR REPLACE INTO parts (snapshot, part, at, data) VALUES (?, ?, ?, ?)', p.snapshot, p.part, p.at, p.data);
+        return { is: 'ok' };
+      }
+      // Open only once all of it is here.
+      const saved = new Map(restoring.meta.map(({ k, v }) => [k, JSON.parse(v)]));
+      const snapshot = saved.get('snapshot') as Snapshot | undefined;
+      const [{ n, bare }] = this.all('SELECT COUNT(*) AS n, COUNT(*) - COUNT(data) AS bare FROM blobs');
+      const [{ whole }] = this.all('SELECT COUNT(*) AS whole FROM parts WHERE snapshot = ? AND part < ?', snapshot?.id ?? '', snapshot?.parts ?? 0);
+      const dropped = (saved.get('state') as State).is === 'deleted' ? 0 : (saved.get('dropped') ?? 0);
+      if (n !== restoring.head || n !== this.head() || bare !== dropped || whole !== (snapshot?.parts ?? 0)) return no('incomplete');
+      this.all('DELETE FROM meta');
+      for (const { k, v } of restoring.meta) this.all('INSERT INTO meta (k, v) VALUES (?, ?)', k, v);
+      this.set('restored', backup);
+      return { is: 'ok' };
     });
   }
 
@@ -299,6 +406,7 @@ export class Space extends Stored {
 
   due(now: number): number | undefined {
     if (!this.exists) return undefined;
+    if (this.restoring) return this.restoring.since + LIMITS.restoring;
     const state = this.get<State>('state')!;
     if (state.is !== 'open') return state.until;
     return this.get<number>('unused') ?? now + DAY;
@@ -307,6 +415,7 @@ export class Space extends Stored {
   tidy(now: number): boolean {
     return this.storage.transactionSync(() => {
       if (!this.exists) return false;
+      if (this.restoring) return now >= this.restoring.since + LIMITS.restoring;
       const state = this.get<State>('state')!;
       if (now >= (state.is === 'open' ? (this.get<number>('unused') ?? Infinity) : state.until)) return true;
       if (state.is !== 'open') return false;
@@ -446,6 +555,32 @@ export class Owner extends Stored {
     return this.storage.transactionSync(() => {
       this.tables();
       this.all('INSERT INTO later_spaces (space) VALUES (?) ON CONFLICT (space) DO NOTHING', space);
+      return { is: 'ok' };
+    });
+  }
+  /** Whether there was ever such a space, as far as this knows. */
+  knows(space: string): boolean {
+    return this.storage.transactionSync(() => {
+      this.tables();
+      return this.all('SELECT space FROM invites WHERE space = ? UNION SELECT space FROM later_spaces WHERE space = ?', space, space).length > 0;
+    });
+  }
+  /** Everything, for a backup. */
+  dump(): Reply {
+    return this.storage.transactionSync(() => {
+      this.tables();
+      return { is: 'ok', invites: this.all('SELECT hash, until, space FROM invites'), apps: this.all('SELECT hash, app FROM invite_apps'), later: this.all('SELECT space FROM later_spaces') };
+    });
+  }
+  /** Adds what is not here. An invite that was used, here or in the backup, stays used. */
+  restore({ invites = [], apps = [], later = [] }: { invites?: any[]; apps?: any[]; later?: any[] }): Reply {
+    return this.storage.transactionSync(() => {
+      this.tables();
+      for (const { hash, until, space } of invites) {
+        this.all('INSERT INTO invites (hash, until, space) VALUES (?, ?, ?) ON CONFLICT (hash) DO UPDATE SET space = COALESCE(space, excluded.space)', hash, until, space);
+      }
+      for (const { hash, app } of apps) this.all('INSERT INTO invite_apps (hash, app) VALUES (?, ?) ON CONFLICT (hash) DO NOTHING', hash, app);
+      for (const { space } of later) this.all('INSERT INTO later_spaces (space) VALUES (?) ON CONFLICT (space) DO NOTHING', space);
       return { is: 'ok' };
     });
   }
