@@ -54,6 +54,8 @@ export async function derive(secret: Bytes, label: string, length = 32): Promise
 const aes = (key: Bytes) => subtle.importKey('raw', key, 'AES-GCM', false, ['encrypt', 'decrypt']);
 
 export interface SpaceKeys {
+  /** What they were made from. */
+  secret: Bytes;
   id: string;
   /** Sent to the relay, which keeps only a hash of each. */
   readToken: string;
@@ -69,7 +71,7 @@ export async function spaceKeys(secret: Bytes): Promise<SpaceKeys> {
     derive(secret, 'write'),
     derive(viewSecret, 'key'),
   ]);
-  return { id: hex(id), readToken: hex(read), writeToken: hex(write), key: await aes(key) };
+  return { secret, id: hex(id), readToken: hex(read), writeToken: hex(write), key: await aes(key) };
 }
 
 async function pipe(bytes: Bytes, through: CompressionStream | DecompressionStream): Promise<Bytes> {

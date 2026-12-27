@@ -10,6 +10,8 @@ export interface SyncUiOptions {
   sync: Sync;
   /** What the app holds now, whether or not sync is on. */
   current(): Plain;
+  /** Differs whenever what the app holds does. */
+  stamp(): string;
   isEmpty(data: Plain): boolean;
   /** What data contains, in words: "3 people, 41 doses". */
   describe(data: Plain): string;
@@ -33,6 +35,9 @@ const MESSAGES: Record<string, string> = {
   update: 'This is from a newer version of the app. Close the app, open it again, and retry.',
   'no-invite': 'That invite is not right, or has been used, or has expired. Check it, or ask for another.',
   full: 'There is no room left. Nothing was changed.',
+  added: 'That device had already been added. If you did not mean to add it, remove it from the list.',
+  refused: 'That device had already been refused. To add it, make a new link.',
+  unsafe: 'That device cannot be added with this link. Make a new one.',
 };
 const explain = (error: unknown) =>
   error instanceof SyncError ? (MESSAGES[error.code] ?? 'That did not work. Try again.') : 'That did not work. Check that this device is online and has free space, then try again.';
@@ -142,21 +147,41 @@ export function showSync(section: HTMLElement, options: SyncUiOptions, link: Lin
     options.exportCopy();
     return 'replace';
   };
-  let plan: 'replace' | 'combine' | undefined;
+  /** What was agreed, and what the app held then. */
+  let plan: { how: 'replace' | 'combine'; stamp: string } | undefined;
+  const makePlan = async () => {
+    const stamp = options.stamp();
+    const how = await beforeJoining();
+    plan = how && { how, stamp };
+    return plan;
+  };
   const joined = async () => {
-    const mine = options.current();
     waiting = undefined;
-    if (plan === 'combine') {
-      const both = await options.combine!(mine, sync.data);
+    // More can be entered at any time until sync has the data, and it was not agreed to replace that.
+    for (let combined: string | undefined; plan!.stamp !== options.stamp() || (plan!.how === 'combine' && combined !== plan!.stamp); ) {
+      if (plan!.stamp !== options.stamp()) {
+        if (await makePlan()) continue;
+        await sync.leave();
+        message.textContent = 'Sync is off. What is on this device was not changed.';
+        return;
+      }
+      combined = plan!.stamp;
+      const both = await options.combine!(options.current(), sync.data);
       if (both) await sync.save(both);
       else options.exportCopy();
     }
     await options.started();
   };
   const poll = async () => {
-    if (!waiting) return;
+    const mine = waiting;
+    if (!mine) return;
     try {
       const result = await sync.finishJoining();
+      if (waiting !== mine) {
+        // Cancelled just too late to stop it.
+        if (result === 'joined') await attempt(() => sync.leave());
+        return;
+      }
       if (result === 'joined') return void (await attempt(joined));
       if (result === 'refused') {
         waiting = undefined;
@@ -165,13 +190,12 @@ export function showSync(section: HTMLElement, options: SyncUiOptions, link: Lin
         return;
       }
     } catch (error) {
-      message.textContent = explain(error);
+      if (waiting === mine) message.textContent = explain(error);
     }
-    if (waiting) waiting.timer = setTimeout(poll, 3000);
+    if (waiting === mine) mine.timer = setTimeout(poll, 3000);
   };
   const join = async (code: string, name: string) => {
-    plan = await beforeJoining();
-    if (!plan) return;
+    if (!(await makePlan())) return;
     waiting = { digits: await sync.join(code, name), timer: undefined };
     void poll();
   };
@@ -186,6 +210,7 @@ export function showSync(section: HTMLElement, options: SyncUiOptions, link: Lin
           clearTimeout(waiting?.timer);
           waiting = undefined;
           await sync.stopJoining();
+          if (sync.on) await sync.leave();
         }),
       );
       return;
@@ -200,6 +225,11 @@ export function showSync(section: HTMLElement, options: SyncUiOptions, link: Lin
         button('Turn on sync', async () => {
           await sync.create(invite, named(), options.current());
           delete link.invite;
+          // What was entered while it was being set up.
+          for (let stamp: string | undefined; stamp !== options.stamp(); ) {
+            stamp = options.stamp();
+            await sync.save(options.current());
+          }
           await options.started();
         }),
         ' ',
@@ -249,8 +279,7 @@ export function showSync(section: HTMLElement, options: SyncUiOptions, link: Lin
         paragraph(recovery.label),
         paragraph(name.label),
         button('Recover', async () => {
-          plan = await beforeJoining();
-          if (!plan) return;
+          if (!(await makePlan())) return;
           await sync.recover(recovery.input.value, named());
           await joined();
         }),

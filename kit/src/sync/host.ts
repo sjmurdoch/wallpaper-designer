@@ -69,19 +69,25 @@ export async function openSync<T>(options: HostOptions<T>, link?: Link): Promise
     await options.forget();
     options.show(options.fromPlain(sync.data), sync.conflicts);
     sync.start();
+    await sync.handedOver();
   };
   const { combine } = options;
   if (await sync.load()) {
     // If the app was closed while sync was being turned on or off, it still has
     // its own copy, which may hold what was not yet shared. That one counts.
     if (wasOn(app) || options.isEmpty(options.current())) await started();
-    else await sync.leave();
+    else if (sync.unfinished) {
+      // The invite works only once, so go on with the space that it made.
+      await sync.save(plain(options.current()));
+      await started();
+    } else await sync.leave();
   } else rememberOn(app, false);
   ui = showSync(
     section,
     {
       sync,
       current: () => plain(options.current()),
+      stamp: () => JSON.stringify(options.current()),
       isEmpty: (data) => options.isEmpty(options.fromPlain(data)),
       describe: (data) => options.describe(options.fromPlain(data)),
       ...(combine && {

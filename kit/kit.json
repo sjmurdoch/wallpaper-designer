@@ -1,11 +1,11 @@
 {
-  "revision": "62474da7ba43f1f26b782ce745872ec36c3336e9",
+  "revision": "6f2cbd209f4cce5ddb49fdda8b826b82cb2cfc43",
   "files": {
     "build/build-info.ts": "d63999c8f6810e8593dc44cb1ab11522cb044185e1c0a70ed65d326fad797d10",
     "build/csp.ts": "c8edfd6d87764d334634d6fd174216404f1d75ab222cb151404dbf2bb86f9941",
-    "build/service-worker.ts": "6d48e279a40ab7e162357e3b50192cb4ad2e810c09782cb9bb41133f12a7617f",
-    "relay/core.ts": "6aabdcf5cc1109c60c6801364b3027c2f7582d970c9fd3c081aec17546c6d258",
-    "relay/test-server.ts": "21a42437a8dc352b2e97f90810ac9f0a55f4793d38aed0e81a2683bfc818425e",
+    "build/service-worker.ts": "62b58dae98869f3a1d5b49854aef1a73597915e622fdc650008a6534c79a35c2",
+    "relay/core.ts": "aa1490550c65c17fe514fda24c38b83e343971d5a8ab7437206783bc4c2be8e4",
+    "relay/test-server.ts": "4d1439f6ca07b8f1b1a5d543b0a0370d0e496ea6444c590c1c0f56bcff398cb4",
     "scripts/check-kit.mjs": "8acefcdc55005cd88b305ca63aee90e853db017eb6c9ac13d7acff0a00662641",
     "scripts/check-lock-age.mjs": "e5741277441e7bd2e75b984952fefebd550490b058baeebe7317516478e68cfa",
     "scripts/check-size.mjs": "f1d0d9a0233e1fd2994571a93e4529e69f3d64f24343859cba3940f97f24765f",
@@ -13,16 +13,16 @@
     "src/data-controls.ts": "60f9bfa3af256d06f414db41eb687ba8c333bd6233c23ccb2b47806fed9d97e1",
     "src/data.ts": "ecf8292556fa9ad9735e11b49d520d85eb318e54e8def70f4171dfb2aae3369c",
     "src/dom.ts": "1e35359d0edcb80ed0ca7af886012406e974f39a1ec28c2bdf010f5b6e0b8fc3",
-    "src/updates.ts": "f9dbec3d7708777fddbb9652df7dadba4d95238aee834531d39cf87921e4b25f",
-    "templates/dependabot.yml": "a702f3753e07f34311bdd9ad25e2321a8e7fe161d0eaed188abbb72af24a59ef",
-    "templates/npmrc": "4662425789f654805c24cc33e3419cecddb846606739d4da928d90a8e3bde35c",
-    "templates/pages.yml": "e93714c0a389dcf153df96a0b530d3c2217a6dc3b4de774187d6da73cb0b1d09",
-    "src/sync/crypto.ts": "2443890031a6f46757c6b5b2e8e6177592ddb28f4ac1fbfa9fec8cbca1e7a374",
-    "src/sync/host.ts": "c25df7a60d1180af03ae19d8ba68341f52387df3312b97bf92086d64e0a2dfc1",
+    "src/sync/crypto.ts": "c937b6ee46ea3bd987f23051e70f628654eb5433b7346c00c5b31ded8b745d1f",
+    "src/sync/host.ts": "3b3742d531a5270028c9bd5bfb7bc7e240bceef197fe9f1e7cf6b93009d84a81",
     "src/sync/link.ts": "939660909f9cfe3d02725c66e783b74cfeaf7325b58ed2579507650f5102388b",
     "src/sync/local.ts": "4916bb1eb47ef9bb297fd08387024f5a8fcd1ff4a76a1792c08abe5fc12d5c26",
     "src/sync/merge.ts": "d1d3c3b791479a66d684163741fa2d3dda1f26ff604f3bb8dddbf91d36ba4893",
-    "src/sync/sync.ts": "c1964d8b4e45e74062ed4a5776364338a1abbbfa178bdeb5cc09cb420c8285ee",
-    "src/sync/ui.ts": "1208f8c960774100e3458fb3400e911a0578e5b144ed50d8d0f5bf7ca403dc64"
+    "src/sync/sync.ts": "2c2efabff18598aa713f16c79466fe6530c0930e705128898e6c87c6d8f19743",
+    "src/sync/ui.ts": "eff1726043b9cb47748704b54ef732af2be885d50d397e91d7ba62b80cbaecce",
+    "src/updates.ts": "f9dbec3d7708777fddbb9652df7dadba4d95238aee834531d39cf87921e4b25f",
+    "templates/dependabot.yml": "a702f3753e07f34311bdd9ad25e2321a8e7fe161d0eaed188abbb72af24a59ef",
+    "templates/npmrc": "4662425789f654805c24cc33e3419cecddb846606739d4da928d90a8e3bde35c",
+    "templates/pages.yml": "e93714c0a389dcf153df96a0b530d3c2217a6dc3b4de774187d6da73cb0b1d09"
   }
 }

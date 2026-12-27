@@ -83,6 +83,8 @@ interface Me {
   heard: Record<string, number>;
   activate: boolean;
   codeSaved: boolean;
+  /** Made here, and the app has not yet handed over its data. */
+  made?: boolean;
   why?: Status['why'];
   moved?: { secret: Uint8Array<ArrayBuffer>; by: string; removed: string | undefined };
   /** Goes up with each save, so that another tab can tell. */
@@ -116,7 +118,16 @@ interface Link {
   /** Proves that this device made the link. Never in the link itself. Links from older versions have none. */
   opener?: string;
   until: number;
-  claim?: { name: string; pub: string; rec: string; device: string; digits: string };
+  claim?: Claimant & { digits: string };
+  /** The device was listed, to be let in. Until the relay says how that ended, it may have to be taken off again. */
+  adding?: boolean;
+}
+/** What a new device says of itself. */
+interface Claimant {
+  name: string;
+  pub: string;
+  rec: string;
+  device: string;
 }
 interface Joining {
   code: string;
@@ -141,7 +152,10 @@ const DEVICE = '$device';
 const DAY = 86_400_000;
 const BATCH = 300_000;
 const PART = 1_000_000;
+const HOUR = 3_600_000;
 const newId = () => hex(random(12));
+const isId = (id: unknown) => typeof id === 'string' && /^[0-9a-f]{24}$/.test(id);
+const equal = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((byte, i) => byte === b[i]);
 const chunk = <T>(items: T[], limit: number): T[][] => {
   const chunks: T[][] = [];
   let size = Infinity;
@@ -159,6 +173,7 @@ const chunk = <T>(items: T[], limit: number): T[][] => {
 
 export class Sync {
   private me: Me | undefined;
+  /** Use `pair`, as another tab can change `me` to another space before these follow. */
   private keys: SpaceKeys | undefined;
   private base = blank();
   private outbox = new Map<number, Entry>();
@@ -180,6 +195,9 @@ export class Sync {
   /** Goes up when the app is given something it had not seen. */
   private generation = 0;
   private running: Promise<unknown> = Promise.resolve();
+  private snapshotAfter = 0;
+  /** Something that another tab saved has been taken in, but not shown. */
+  private unshown = false;
   private stopPolling = () => {};
   private channel: BroadcastChannel | undefined;
 
@@ -203,7 +221,7 @@ export class Sync {
       await this.reload(tx);
       if (this.me) this.upgrade(tx, this.me);
     });
-    if (this.me) this.keys = await spaceKeys(this.me.secret);
+    await this.renew();
     this.show();
     return this.me !== undefined;
   }
@@ -332,10 +350,13 @@ export class Sync {
     this.stopPolling();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let failures = 0;
+    let stopped = false;
     const check = async () => {
       clearTimeout(timer);
       if (document.visibilityState === 'visible') {
         failures = (await this.step()) ? 0 : failures + 1;
+        // Stopped while it waited.
+        if (stopped) return;
         const wait = this.clock() - this.othersActive < 120_000 ? 5_000 : 30_000;
         clearTimeout(timer);
         timer = setTimeout(check, Math.min(wait * 2 ** Math.max(0, failures - 3), 300_000) * (0.9 + Math.random() * 0.2));
@@ -351,13 +372,21 @@ export class Sync {
     document.addEventListener('visibilitychange', now);
     window.addEventListener('online', now);
     this.channel = 'BroadcastChannel' in globalThis ? new BroadcastChannel(`${this.options.app}:sync`) : undefined;
-    this.channel?.addEventListener('message', () => void this.enqueue(() => this.fromOtherTab()));
+    this.channel?.addEventListener('message', () =>
+      this.enqueue(() => this.fromOtherTab()).catch((error) => {
+        this.trouble(error);
+        this.tell();
+      }),
+    );
     this.stopPolling = () => {
+      stopped = true;
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', now);
       window.removeEventListener('online', now);
       window.removeEventListener('beforeunload', closing);
       this.channel?.close();
+      // One that is closed throws if it is used, and sync can be turned on again.
+      this.channel = undefined;
     };
     now();
   }
@@ -384,9 +413,18 @@ export class Sync {
     const keys = await spaceKeys(me.secret);
     this.expect(await this.call(keys, { op: 'create', invite, read: keys.readToken, write: keys.writeToken }));
     await this.sendSnapshot(keys, state, 0);
-    await this.enter(me, keys, (tx) => tx.delete('meta', key));
+    await this.enter({ ...me, made: true }, (tx) => tx.delete('meta', key));
     // An earlier try may have got as far as sending what the app held then.
     await this.save(data);
+  }
+
+  /** Whether the app closed after `create`, before `handedOver`. What the app holds then still counts. */
+  get unfinished(): boolean {
+    return this.me?.made ?? false;
+  }
+  /** The app has given up its own copy. */
+  async handedOver(): Promise<void> {
+    if (this.unfinished) await this.enqueue(() => this.update(async (_, me) => void delete me.made));
   }
 
   /** Uses a recovery code. */
@@ -394,7 +432,7 @@ export class Sync {
     const bytes = fromCode(code, 34);
     if (!bytes || !(await checksum(bytes.slice(0, 32))).every((byte, i) => byte === bytes[32 + i])) throw new SyncError('code');
     const me = await this.newMe(bytes.slice(0, 32));
-    await this.enter(me, await spaceKeys(me.secret));
+    await this.enter(me);
     await this.introduce(name);
   }
   /** The key itself, to be printed or saved. Anyone with it can read everything. */
@@ -406,7 +444,7 @@ export class Sync {
     return toCode(all).match(/.{1,5}/g)!.join('-');
   }
   async confirmCodeSaved(): Promise<void> {
-    await this.update(async (_, me) => void (me.codeSaved = true));
+    await this.enqueue(() => this.update(async (_, me) => void (me.codeSaved = true)));
     this.tell();
   }
 
@@ -418,9 +456,12 @@ export class Sync {
     const { id, token } = await joinKeys(bytes);
     const code = toCode(bytes);
     const opener = hex(random(32));
-    this.expect(await this.post(`join/${id}`, { op: 'open', token, opener }));
-    this.links.push({ code, opener, until: this.now() + DAY });
-    await this.saveLinks();
+    await this.renew();
+    const { keys } = this;
+    if (!keys) throw new Unreachable();
+    // The relay opens links only for members.
+    this.expect(await this.post(`join/${id}`, { op: 'open', token, opener, space: keys.id, member: keys.writeToken }));
+    await this.editLinks((links) => [...links, { code, opener, until: this.now() + DAY }]);
     return code;
   }
   /** Lets in, or refuses, a device in `status.requests`. */
@@ -428,20 +469,50 @@ export class Sync {
     const link = this.links.find((l) => l.code === code);
     if (!link?.claim || !this.me) return;
     const { claim } = link;
-    const { id, token, key } = await joinKeys(fromCode(code, 10)!);
-    let data: string | undefined;
-    if (yes) {
-      // Listed by the device that lets it in, so that it cannot join unseen.
-      const fields = { name: claim.name, pub: claim.pub, sender: claim.device };
-      if (!this.shown.data[DEVICE]![DEVICE + claim.rec]) await this.record([{ r: DEVICE + claim.rec, k: DEVICE, f: fields }]);
-      if (!(await this.step()) || [...this.outbox.values()].some((entry) => entry.ack === undefined)) throw new Unreachable();
-      const secret = await seal(await sharedKey(this.me.keys.privateKey, claim.pub, `join ${id}`), toBase64(this.me.secret), id);
-      data = toBase64(await seal(key, { pub: this.me.keys.publicKey, secret: toBase64(secret) }, 'answer'));
+    if (!yes) return this.conclude(link, claim);
+    if (!this.admissible(claim)) {
+      await this.editLinks((links) => links.filter((l) => l.code !== code));
+      throw new SyncError('unsafe');
     }
-    this.expect(await this.post(`join/${id}`, { op: 'answer', token, opener: link.opener, data }));
-    this.links = this.links.filter((l) => l !== link);
-    await this.saveLinks();
+    // Listed by the device that lets it in, so that it cannot join unseen. Noted
+    // first, so that it is taken off again if it never gets in.
+    await this.editLinks((links) => links.map((l) => (l.code === code ? { ...l, adding: true } : l)));
+    const fields = { name: claim.name, pub: claim.pub, sender: claim.device };
+    if (!this.shown.data[DEVICE]![DEVICE + claim.rec]) await this.record([{ r: DEVICE + claim.rec, k: DEVICE, f: fields }]);
+    const sent = (await this.step()) && ![...this.outbox.values()].some((entry) => entry.ack === undefined);
+    if (!sent || !this.me) throw this.blocked === 'full' ? new SyncError('full') : new Unreachable();
+    const { secret, keys } = this.me;
+    const { id, key } = await joinKeys(fromCode(code, 10)!);
+    const sealed = await seal(await sharedKey(keys.privateKey, claim.pub, `join ${id}`), toBase64(secret), id);
+    await this.conclude(link, claim, toBase64(await seal(key, { pub: keys.publicKey, secret: toBase64(sealed) }, 'answer')));
+  }
+  /** Answers with `data`, or refuses without. The first answer counts, and may be one whose reply was lost. */
+  private async conclude({ code, opener }: Link, claim: Claimant, data?: string): Promise<void> {
+    const { id, token } = await joinKeys(fromCode(code, 10)!);
+    const reply = await this.post(`join/${id}`, { op: 'answer', token, opener, data });
+    const asked = data ? 'yes' : 'no';
+    const listed = this.shown.data[DEVICE]?.[DEVICE + claim.rec];
+    const mine = listed?.pub === claim.pub ? listed : undefined;
+    let answer: string = reply.answer ?? asked;
+    // The link has gone. If the relay has heard from the device, it had got in.
+    if (reply.is === 'missing') answer = mine && this.me?.heard[mine.sender] !== undefined ? 'yes' : 'no';
+    else this.expect(reply);
+    if (answer === 'no' && mine) {
+      const { [DEVICE + claim.rec]: _, ...others } = this.shown.data[DEVICE]!;
+      await this.record(diff(this.shown, { ...this.shown.data, [DEVICE]: others }, this.kinds));
+    }
+    await this.editLinks((links) => links.filter((l) => l.code !== code));
     this.tell();
+    if (answer !== asked) throw new SyncError(answer === 'yes' ? 'added' : reply.is === 'missing' ? 'missing' : 'refused');
+  }
+  /** A new device must be new, or it could pass for one that is listed, and nobody would see that it had joined. */
+  private admissible({ rec, device, pub }: Claimant): boolean {
+    if (!isId(rec) || !isId(device) || typeof pub !== 'string') return false;
+    const all = this.shown.data[DEVICE]!;
+    const listed = all[DEVICE + rec];
+    // Listed already by an earlier try at letting it in.
+    if (listed) return listed.pub === pub;
+    return !this.isDeleted(DEVICE + rec) && !Object.values(all).some((other) => other.sender === device || other.pub === pub);
   }
 
   /** On the new device. Returns the digits to compare; then call `finishJoining` until it is done. */
@@ -477,8 +548,18 @@ export class Sync {
     const { pub, secret } = await open<{ pub: string; secret: string }>(key, fromBase64(reply.data), 'answer');
     const sealed = await sharedKey(joining.keys.privateKey, pub, `join ${id}`);
     const me = await this.newMe(fromBase64(await open<string>(sealed, fromBase64(secret), id)), joining);
-    // The key is on this device before the relay is told to forget it.
-    await this.enter(me, await spaceKeys(me.secret), (tx) => tx.delete('meta', 'joining'));
+    try {
+      // The key is on this device before the relay is told to forget it.
+      await this.enter(me, async (tx) => {
+        // In the same transaction, so that it either joins or was cancelled.
+        if ((await tx.get<Joining>('meta', 'joining'))?.claimant !== claimant) throw new SyncError('cancelled');
+        tx.delete('meta', 'joining');
+      });
+    } catch (error) {
+      if (error instanceof Closed) await this.stopJoining();
+      else if (!(error instanceof SyncError && error.code === 'cancelled')) throw error;
+      return 'refused';
+    }
     await this.post(`join/${id}`, { op: 'done', token, claimant }).catch(() => {});
     return 'joined';
   }
@@ -501,9 +582,15 @@ export class Sync {
   }
   private async replaceKey(without?: string): Promise<void> {
     for (let attempt = 0; attempt < 5; attempt++) {
-      if (!(await this.exchange()) || !this.me || !this.keys) throw new Unreachable();
-      const { me, keys, base } = this;
-      if (this.outbox.size) continue;
+      if (!(await this.exchange())) throw new Unreachable();
+      if (this.blocked === 'update') throw new SyncError('update');
+      const { base } = this;
+      const pair = this.pair();
+      if (!pair) continue;
+      const { me, keys } = pair;
+      // What waits goes to the new space instead, if there is no room in this one:
+      // a lost device must not stay because of that.
+      if (this.outbox.size && !(this.blocked === 'full' && [...this.outbox.values()].every((entry) => entry.ack === undefined))) continue;
       const secret = random(32);
       const next = await spaceKeys(secret);
       const devices = view(base.records, this.kinds).data[DEVICE]!;
@@ -558,14 +645,16 @@ export class Sync {
   }
   /** Deletes the relay's copy. Other devices stop syncing, and keep theirs until told otherwise. */
   async deleteEverywhere(): Promise<void> {
-    if (!this.keys) return;
-    this.expect(await this.call(this.keys, { op: 'delete' }));
+    await this.renew();
+    if (this.keys) this.expect(await this.call(this.keys, { op: 'delete' }));
   }
 
   // ── Saving ───────────────────────────────────────────────────────────────
 
   private enqueue<T>(work: () => Promise<T>): Promise<T> {
-    const result = this.queue.then(work);
+    const result = this.queue.then(work).finally(() => {
+      if (this.unshown && !this.pending) this.show();
+    });
     this.queue = result.catch(() => {});
     return result;
   }
@@ -642,13 +731,33 @@ export class Sync {
     return result;
   }
 
+  /** The keys of the space that this device is in, if they are ready. Read together, and never kept while waiting. */
+  private pair(): { me: Me; keys: SpaceKeys } | undefined {
+    const { me, keys } = this;
+    return me && keys && equal(me.secret, keys.secret) ? { me, keys } : undefined;
+  }
+  /** Makes `pair` ready, after another tab has followed a new key. */
+  private async renew(): Promise<void> {
+    while (this.me && !this.pair()) {
+      const keys = await spaceKeys(this.me.secret);
+      if (this.me && equal(this.me.secret, keys.secret)) this.keys = keys;
+    }
+    if (!this.me) this.keys = undefined;
+  }
+
   private async reload(tx: Tx): Promise<void> {
-    const [me, records, outbox, links] = [
-      await tx.get<Me>('meta', 'me'),
+    const me = await tx.get<Me>('meta', 'me');
+    if (me && me.v > this.options.version) {
+      // Another tab has a newer version of the app. What it has brought up to date must not be sent as if it were old.
+      this.blocked = 'update';
+      throw new SyncError('update');
+    }
+    const [records, outbox, links] = [
       await tx.entries<Rec | null>('records'),
       await tx.entries<Entry>('outbox'),
       await tx.get<Link[]>('meta', 'links'),
     ];
+    this.unshown = true;
     this.me = me;
     this.base = { records: new Map(records as [string, Rec | null][]), seen: me?.seen ?? {} };
     this.outbox = new Map(outbox as [number, Entry][]);
@@ -657,9 +766,8 @@ export class Sync {
   private async fromOtherTab(): Promise<void> {
     const stored = await this.options.local.run((tx) => tx.get<Me>('meta', 'me'));
     if (stored?.rev === this.me?.rev) return;
-    const moved = toBase64(stored?.secret ?? random(1)) !== toBase64(this.me?.secret ?? random(1));
     await this.options.local.run((tx) => this.reload(tx));
-    if (moved) this.keys = this.me && (await spaceKeys(this.me.secret));
+    await this.renew();
     if (!this.pending) this.show();
     this.tell();
   }
@@ -674,6 +782,7 @@ export class Sync {
   }
   private show(): void {
     const before = this.shown;
+    this.unshown = false;
     this.shown = view(this.current().records, this.kinds, before);
     for (const changes of this.held) this.restamp(changes);
     this.stamps.clear();
@@ -732,27 +841,34 @@ export class Sync {
       try {
         return await this.exchange(prove);
       } catch (error) {
-        if (!(error instanceof Unreachable)) {
-          console.error(error);
-          this.blocked = 'damaged';
-        }
+        this.trouble(error);
         return false;
       }
     });
   }
+  /** Says what is wrong. Only what nobody expected is called damage. */
+  private trouble(error: unknown): void {
+    if (error instanceof Unreachable) return;
+    if (error instanceof SyncError && error.code === 'update') this.blocked = 'update';
+    else {
+      console.error(error);
+      this.blocked = 'damaged';
+    }
+  }
   private async exchange(prove = this.options.prove ?? false): Promise<boolean> {
     await this.enqueue(() => this.fromOtherTab());
-    if (!this.me || !this.keys || this.me.why || this.me.moved) return false;
-    if (this.me.activate) {
-      const reply = await this.call(this.keys, { op: 'activate' });
-      if (reply.is !== 'ok') return this.closed(reply);
+    const pair = this.pair();
+    if (!pair || pair.me.why || pair.me.moved) return false;
+    if (pair.me.activate) {
+      const reply = await this.call(pair.keys, { op: 'activate' });
+      if (reply.is !== 'ok') return this.closed(reply, pair.keys);
       await this.enqueue(() => this.update(async (_, me) => void (me.activate = false)));
     }
     await this.checkLinks();
     try {
       return (await this.send()) && (await this.receive(prove));
     } catch (error) {
-      if (error instanceof Closed) return this.closed(error.reply);
+      if (error instanceof Closed) return this.closed(error.reply, error.keys);
       throw error;
     }
   }
@@ -763,28 +879,29 @@ export class Sync {
   }
 
   private async send(): Promise<boolean> {
-    for (let turn = 0; turn < 1000; turn++) {
-      const { keys, me } = this;
+    for (let turn = 0; turn < 2000; turn++) {
+      const pair = this.pair();
+      if (!pair) {
+        if (!this.me) return true;
+        await this.renew();
+        continue;
+      }
+      const { keys, me } = pair;
       const [key, entry] = [...this.outbox].sort(([a], [b]) => a - b).find(([, e]) => e.ack === undefined) ?? [];
-      if (key === undefined || !entry || !keys || !me) return true;
+      if (key === undefined || !entry) return true;
       if (!entry.data) {
         const { device, n, at, changes, merge } = entry;
         const data = await seal(keys.key, { v: this.options.version, at, changes, merge }, this.context(keys, `${device}|${n}`));
-        // On disk before it is sent, so that it is never encrypted twice.
-        await this.enqueue(() =>
-          this.update(async (tx) => {
-            const now = await tx.get<Entry>('outbox', key);
-            if (now && now.device === device && now.n === n) tx.put('outbox', key, Object.assign(entry, { data }));
-          }),
-        );
+        // On disk before it is sent, so that it is never encrypted twice: also
+        // not by another tab, which may have been first in a browser without locks.
+        await this.amend(key, entry, (now) => ({ ...now, data: now.data ?? data }));
+        continue;
       }
-      // Another tab dealt with it, in a browser without locks: look again.
-      if (!entry.data) continue;
       const { device, n, only } = entry;
       const reply = await this.call(keys, { op: 'add', device, n, data: toBase64(entry.data), ifHead: only?.ifHead, after: me.pos, mark: me.mark });
       switch (reply.is) {
         case 'ok':
-          await this.enqueue(() => this.update(async (tx) => tx.put('outbox', key, Object.assign(entry, { ack: reply.no }))));
+          await this.amend(key, entry, (now) => ({ ...now, ack: reply.no }));
           if (this.blocked === 'full') this.blocked = undefined;
           break;
         case 'newer':
@@ -809,10 +926,24 @@ export class Sync {
           this.blocked = 'full';
           return true;
         default:
-          return this.closed(reply);
+          return this.closed(reply, keys);
       }
     }
     return false;
+  }
+
+  /** Changes what waits under `key`, unless another tab has dealt with it. */
+  private amend(key: number, { device, n }: Entry, work: (now: Entry) => Entry): Promise<void> {
+    return this.enqueue(async () => {
+      let next: Entry | undefined;
+      await this.update(async (tx) => {
+        const now = await tx.get<Entry>('outbox', key);
+        if (now?.device !== device || now.n !== n) return;
+        next = work(now);
+        tx.put('outbox', key, next);
+      });
+      if (next) this.outbox.set(key, next);
+    });
   }
 
   /** Gives waiting changes new numbers, from `first`, as if sent by `device`. */
@@ -852,11 +983,16 @@ export class Sync {
     void this.introduce(`${mine?.name ?? 'Device'} (copy)`);
   }
 
-  private async closed(reply: { is: string; [key: string]: any }): Promise<boolean> {
-    const { me, keys } = this;
+  /** The space of `keys` is no longer open. */
+  private async closed(reply: { is: string; [key: string]: any }, keys: SpaceKeys): Promise<boolean> {
+    const { me } = this;
+    // Another tab has already left it.
+    if (!me || !equal(me.secret, keys.secret)) return false;
     if (reply.is === 'deleted') return this.end('deleted');
-    if (reply.is !== 'moved' || !me || !keys) return this.end('lost');
-    const { handover, secret } = await this.handed(keys, reply.handover);
+    if (reply.is === 'missing') return this.end('lost');
+    // Ending is for good, so never for a reply that nobody expected.
+    if (reply.is !== 'moved') throw new SyncError(reply.is);
+    const { handover, secret } = await this.handed(me, keys, reply.handover);
     if (!secret) return this.end('removed');
     if (handover.by === me.rec) {
       await this.follow(secret);
@@ -868,11 +1004,11 @@ export class Sync {
   }
 
   /** What a closed space says of the one that replaced it. No secret means that this device was left out. */
-  private async handed(keys: SpaceKeys, sealed: string): Promise<{ handover: Handover; secret: Me['secret'] | undefined }> {
+  private async handed(me: Pick<Me, 'rec' | 'keys'>, keys: SpaceKeys, sealed: string): Promise<{ handover: Handover; secret: Me['secret'] | undefined }> {
     const handover = await open<Handover>(keys.key, fromBase64(sealed), `move|${keys.id}`);
-    const mine = handover.keys[this.me!.rec];
+    const mine = handover.keys[me.rec];
     if (!mine) return { handover, secret: undefined };
-    const shared = await sharedKey(this.me!.keys.privateKey, handover.byKey, `move ${keys.id}`);
+    const shared = await sharedKey(me.keys.privateKey, handover.byKey, `move ${keys.id}`);
     return { handover, secret: fromBase64(await open<string>(shared, fromBase64(mine), handover.next)) };
   }
 
@@ -913,8 +1049,13 @@ export class Sync {
   private async receive(prove: boolean): Promise<boolean> {
     let unsent = false;
     for (let turn = 0; turn < 10_000; turn++) {
-      const { me, keys } = this;
-      if (!me || !keys) return false;
+      const pair = this.pair();
+      if (!pair) {
+        if (!this.me) return false;
+        await this.renew();
+        continue;
+      }
+      const { me, keys } = pair;
       const { reply, asked, offset } = await this.read(keys, { device: me.device, after: me.pos, mark: me.mark, prove });
       if (reply.is === 'rewound') {
         await this.resync(keys, true);
@@ -927,7 +1068,7 @@ export class Sync {
         if (!(await this.send())) return false;
         continue;
       }
-      if (reply.is !== 'ok') return this.closed(reply);
+      if (reply.is !== 'ok') return this.closed(reply, keys);
       const batches: { batch: Batch; no: number; mark: string }[] = [];
       let newer = false;
       for (const blob of reply.blobs) {
@@ -939,13 +1080,17 @@ export class Sync {
         batches.push({ batch, no: blob.no, mark: blob.mark });
       }
       if (batches.some(({ batch }) => batch.device !== me.device)) this.othersActive = this.clock();
+      let overtaken = false;
       await this.enqueue(async () => {
         if (this.copied(reply.blobs)) {
           await this.becomeCopy();
           unsent = true;
         }
-        if (await this.take(batches, reply.heard, reply.head, offset)) unsent = true;
+        const taken = await this.take(batches, me, reply.heard, reply.head, offset);
+        if (taken === 'again') unsent = true;
+        overtaken = taken === 'overtaken';
       });
+      if (overtaken) continue;
       this.blocked = newer ? 'update' : this.blocked === 'full' ? 'full' : undefined;
       if (newer) return true;
       if (reply.more) continue;
@@ -978,22 +1123,31 @@ export class Sync {
     return others.length > 0;
   }
 
-  /** Applies what was read and moves the position, together. Returns true if the relay has lost something, now waiting again. */
+  /**
+   * Applies what was read and moves the position, together. 'again': the relay
+   * has lost something, now waiting to be sent. 'overtaken': in a browser without
+   * locks, another tab has read this already or left the space, so read again.
+   */
   private async take(
     batches: { batch: Batch; no: number; mark: string }[],
+    /** What this device was when it asked. */
+    asker: Me,
     heard: Me['heard'],
     /** How many changes the relay has. */
     head: number,
     offset: number,
-  ): Promise<boolean> {
+  ): Promise<'again' | 'overtaken' | undefined> {
     const beyond = [...this.outbox.values()].some(({ ack }) => ack !== undefined && ack > head);
     const same = Object.keys(heard).length === Object.keys(this.me!.heard).length && Object.entries(heard).every(([k, v]) => this.me!.heard[k] === v);
-    if (!batches.length && !beyond && same && Math.abs(offset - this.me!.offset) < 1000) return false;
+    if (!batches.length && !beyond && same && Math.abs(offset - this.me!.offset) < 1000) return undefined;
     let again = false;
+    let overtaken = false;
     let base = this.base;
     const gone: number[] = [];
     const lost: { kind: string; id: string; fields: Record<string, unknown> }[] = [];
     await this.update(async (tx, me) => {
+      overtaken = me.pos !== asker.pos || !equal(me.secret, asker.secret);
+      if (overtaken) return;
       me.heard = heard;
       me.offset = offset;
       base = copyOf(this.base);
@@ -1035,13 +1189,17 @@ export class Sync {
         for (const { r, k, f } of entry.changes) if (f && k !== DEVICE && base.records.get(r) === null && !deletedHere.has(r)) lost.push({ kind: k, id: r, fields: f });
       }
     });
+    if (overtaken) {
+      if (!this.pending) this.show();
+      return 'overtaken';
+    }
     this.base = base;
     gone.forEach((key) => this.outbox.delete(key));
     if (!this.pending) this.show();
     // Found both ways if both arrived at once.
     const each = new Map(lost.map((item) => [item.id, item]));
     if (each.size) this.options.onLost?.([...each.values()]);
-    return again;
+    return again ? 'again' : undefined;
   }
 
   /** Reads a whole space from the start. */
@@ -1083,7 +1241,7 @@ export class Sync {
         if (!reply.more) return { base, pos, mark };
         ({ reply } = await this.read(keys, { after: pos, mark }));
       }
-      if (reply.is !== 'snapshot' && reply.is !== 'rewound') throw new Closed(reply);
+      if (reply.is !== 'snapshot' && reply.is !== 'rewound') throw new Closed(reply, keys);
     }
     throw new Unreachable();
   }
@@ -1097,6 +1255,7 @@ export class Sync {
   private async resync(keys: SpaceKeys, renew = false, also?: (me: Me) => void): Promise<void> {
     const { base: theirs, pos, mark } = await this.readAll(keys, also ? undefined : this.me!.device);
     await this.enqueue(async () => {
+      let left = false;
       let base = this.base;
       let fresh = renew;
       const seen = ({ device, n }: Entry) => (base.seen[device] ?? 0) >= n;
@@ -1111,6 +1270,9 @@ export class Sync {
         return lacking;
       };
       await this.update(async (tx, me) => {
+        // In a browser without locks, another tab may have left this space while it was read.
+        left = !also && !equal(me.secret, keys.secret);
+        if (left) return;
         // What the records sent below include. Not the merged list: they do not have what the relay does.
         const held = { ...this.base.seen };
         const lacking = apart(tx, me);
@@ -1150,10 +1312,12 @@ export class Sync {
         this.outbox = next;
         for (const [from, to] of this.stamps) this.stamps.set(from, renamed.ids.get(to) ?? to);
       });
-      this.base = base;
-      this.keys = keys;
+      if (!left) {
+        this.base = base;
+        this.keys = keys;
+      }
       if (!this.pending) this.show();
-      if (fresh) this.reintroduce();
+      if (fresh && !left) this.reintroduce();
     });
   }
   private renumbered(entry: Entry, device: string, n: number, renamed: Renamed): Entry {
@@ -1188,9 +1352,12 @@ export class Sync {
     if (!parts.length) parts.push([]);
     for (const [part, records] of parts.entries()) {
       const data = await seal(keys.key, { v: this.options.version, records, seen }, this.context(keys, `snapshot ${id}|${part}|${parts.length}`));
-      this.expect(await this.call(keys, { op: 'put-part', snapshot: id, part, data: toBase64(data) }));
+      const reply = await this.call(keys, { op: 'put-part', snapshot: id, part, data: toBase64(data) });
+      if (CLOSED.includes(reply.is)) throw new Closed(reply, keys);
+      this.expect(reply);
     }
     const reply = await this.call(keys, { op: 'snapshot', snapshot: id, upto, parts: parts.length });
+    if (CLOSED.includes(reply.is)) throw new Closed(reply, keys);
     // Another device was first, which does as well.
     if (reply.is !== 'older') this.expect(reply);
   }
@@ -1198,7 +1365,17 @@ export class Sync {
     const { pos } = this.me!;
     const since = pos - snapshotUpto;
     if (since < 300 && !(since > 0 && this.now() - (snapshotAt ?? this.now()) > 7 * DAY)) return;
-    await this.sendSnapshot(keys, this.base, pos);
+    if (this.now() < this.snapshotAfter) return;
+    // Not again at every check if it is refused: each try leaves parts there for a day.
+    this.snapshotAfter = this.now() + HOUR;
+    try {
+      await this.sendSnapshot(keys, this.base, pos);
+      this.snapshotAfter = 0;
+    } catch (error) {
+      if (error instanceof Closed) throw error;
+      // It only saves room. The check itself has succeeded.
+      console.warn('no snapshot was stored', error);
+    }
   }
 
   // ── Joining and moving ───────────────────────────────────────────────────
@@ -1210,20 +1387,36 @@ export class Sync {
     };
   }
   /** Takes up a space, once all of it has been read. */
-  private async enter(me: Me, keys: SpaceKeys, also?: (tx: Tx) => void): Promise<void> {
-    const { base, pos, mark } = await this.readAll(keys, me.device);
-    Object.assign(me, { pos, mark, seen: base.seen });
+  private async enter(me: Me, also?: (tx: Tx) => Promise<void> | void): Promise<void> {
+    const { keys, base, pos, mark } = await this.latest(me);
+    // It may have been begun by an older version of the app, but all this was read by the present one.
+    Object.assign(me, { pos, mark, seen: base.seen, v: this.options.version });
     await this.options.local.run(async (tx) => {
+      await also?.(tx);
       tx.put('meta', 'me', me);
       tx.clear('outbox');
       tx.clear('records');
       for (const [id, rec] of base.records) tx.put('records', id, rec);
-      also?.(tx);
     });
     Object.assign(this, { me, keys, base, outbox: new Map(), blocked: undefined });
     this.show();
     this.channel?.postMessage(0);
     await this.step();
+  }
+  /** Reads the space that a device is to enter. If its key has been changed since the device was let in, the next one. */
+  private async latest(me: Me) {
+    for (;;) {
+      const keys = await spaceKeys(me.secret);
+      try {
+        return { keys, ...(await this.readAll(keys, me.device)) };
+      } catch (error) {
+        if (!(error instanceof Closed) || error.reply.is !== 'moved') throw error;
+        const { secret } = await this.handed(me, keys, error.reply.handover);
+        // A recovery code that has been replaced, or a device that was removed again.
+        if (!secret) throw error;
+        Object.assign(me, { secret, activate: true });
+      }
+    }
   }
   private async introduce(name: string): Promise<void> {
     const { me } = this;
@@ -1239,7 +1432,7 @@ export class Sync {
       const { reply } = await this.read(keys, { fresh: true });
       if (reply.is === 'moved') {
         // The key was changed again before this device returned.
-        const next = await this.handed(keys, reply.handover);
+        const next = await this.handed(this.me!, keys, reply.handover);
         if (!next.secret) return void (await this.end('removed'));
         secret = next.secret;
         continue;
@@ -1252,37 +1445,50 @@ export class Sync {
           delete me.moved;
         });
       } catch (error) {
-        // Closed since it was read above. Nothing has been taken from it yet: look again.
-        if (!(error instanceof Closed)) throw error;
+        // Closed since it was read above. Nothing has been taken from it yet: look
+        // again, which ends, as a closed space stays closed.
+        if (!(error instanceof Closed) || !CLOSED.includes(error.reply.is)) throw error;
       }
     }
   }
 
-  private async saveLinks(): Promise<void> {
-    await this.options.local.run(async (tx) => tx.put('meta', 'links', this.links));
+  /** Changes what is stored, not a list read earlier: another tab, or a tap while this one waited, may have changed it. */
+  private editLinks(work: (links: Link[]) => Link[]): Promise<void> {
+    return this.enqueue(async () => {
+      let links: Link[] = [];
+      await this.update(async (tx) => {
+        links = work((await tx.get<Link[]>('meta', 'links')) ?? []);
+        tx.put('meta', 'links', links);
+      });
+      this.links = links;
+    });
   }
   private async checkLinks(): Promise<void> {
     const now = this.now();
-    const live = this.links.filter((link) => link.until > now);
-    let changed = live.length !== this.links.length;
-    for (const link of live) {
+    if (this.links.some((link) => link.until <= now && !link.adding)) await this.editLinks((links) => links.filter((link) => link.until > now || link.adding));
+    for (const link of this.links) {
+      if (link.until <= now && link.claim) {
+        // Listed, but perhaps never let in. This asks which, and refuses it if it can.
+        await this.conclude(link, link.claim).catch((error) => {
+          if (!(error instanceof SyncError)) throw error;
+        });
+        continue;
+      }
       if (link.claim) continue;
       const code = fromCode(link.code, 10)!;
       const { id, token, key } = await joinKeys(code);
       const reply = await this.post(`join/${id}`, { op: 'look', token });
       if (reply.is !== 'claimed') continue;
-      changed = true;
-      try {
-        const claim = await open<{ name: string; pub: string; rec: string; device: string }>(key, fromBase64(reply.data), 'claim');
-        link.claim = { ...claim, name: String(claim.name).slice(0, 60), digits: await joinDigits(code, claim.pub) };
-      } catch {
-        // Not made with this link's code.
-        link.until = 0;
+      // Not made with this link's code, or by a device that may not have it.
+      const claim = await open<Claimant>(key, fromBase64(reply.data), 'claim').catch(() => undefined);
+      if (!claim || !this.admissible(claim)) {
+        await this.editLinks((links) => links.filter((l) => l.code !== link.code));
+        continue;
       }
+      const { rec, pub, device } = claim;
+      const known = { rec, pub, device, name: String(claim.name).slice(0, 60), digits: await joinDigits(code, pub) };
+      await this.editLinks((links) => links.map((l) => (l.code === link.code ? { ...l, claim: known } : l)));
     }
-    if (!changed) return;
-    this.links = live.filter((link) => link.until > 0);
-    await this.saveLinks();
   }
 }
 
@@ -1294,12 +1500,16 @@ export class SyncError extends Error {
     this.code = code;
   }
 }
+/** Replies that say a space is no longer open. */
+const CLOSED = ['moved', 'deleted', 'missing'];
 /** A space was moved or deleted while all of it was being read. */
 class Closed extends SyncError {
   readonly reply: { is: string; [key: string]: any };
-  constructor(reply: { is: string; [key: string]: any }) {
+  readonly keys: SpaceKeys;
+  constructor(reply: { is: string; [key: string]: any }, keys: SpaceKeys) {
     super(reply.is);
     this.reply = reply;
+    this.keys = keys;
   }
 }
 const checksum = async (secret: Uint8Array<ArrayBuffer>) => derive(secret, 'checksum', 2);

@@ -132,6 +132,9 @@ export class Space extends Stored {
           return { is: 'ok' };
         case 'allow':
           return this.allow(request);
+        case 'vouch':
+          // Asked by the Worker before it opens a link, so that strangers cannot store anything.
+          return { is: 'ok' };
         case 'move':
           if (this.lacks(request.after, request.mark) || request.ifHead !== this.head()) return no('newer');
           return this.close({ is: 'moved', handover: request.handover, until: now + LIMITS.marker });
@@ -347,10 +350,26 @@ export class Join extends Stored {
         this.set('erase', now + LIMITS.join + LIMITS.joinMarker);
         return { is: 'ok' };
       }
-      // The deadline is checked here, not left to an alarm, which can be late.
-      if (!this.exists || this.get('auth') !== auth || this.get('done') || now >= this.get<number>('until')!) return no('missing');
+      if (!this.exists || this.get('auth') !== auth) return no('missing');
       const claim = this.get<{ claimant: string; data: string }>('claim');
       const answer = this.get<{ is: string; data?: string }>('answer');
+      // The deadline is checked here, not left to an alarm, which can be late.
+      const over = this.get('done') || now >= this.get<number>('until')!;
+      if (op === 'answer') {
+        if (this.get('opener') && this.get('opener') !== opener) return no('forbidden');
+        // The first counts. The reply says which it was, even afterwards: whoever
+        // answered may not have heard, and must know whether the device got in.
+        let answered = this.get<string>('answered') ?? answer?.is ?? (this.get('done') ? 'yes' : undefined);
+        if (!answered) {
+          if (over) return no('missing');
+          if (!claim) return no('waiting');
+          answered = data ? 'yes' : 'no';
+          this.set('answer', data ? { is: 'yes', data } : { is: 'no' });
+          this.set('answered', answered);
+        }
+        return { is: 'ok', answer: answered };
+      }
+      if (over) return no('missing');
       switch (op) {
         case 'claim':
           if (claim) return claim.claimant === claimant ? { is: 'ok' } : no('used');
@@ -358,11 +377,6 @@ export class Join extends Stored {
           return { is: 'ok' };
         case 'look':
           return claim ? { is: 'claimed', data: claim.data } : no('waiting');
-        case 'answer':
-          if (this.get('opener') && this.get('opener') !== opener) return no('forbidden');
-          if (!claim) return no('waiting');
-          if (!answer) this.set('answer', data ? { is: 'yes', data } : { is: 'no' });
-          return { is: 'ok' };
         case 'collect':
           // Can be repeated: the reply that carries the key may be lost.
           if (claim?.claimant !== claimant) return no('used');

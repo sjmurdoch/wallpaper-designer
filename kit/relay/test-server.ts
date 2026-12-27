@@ -30,7 +30,10 @@ export function sqlite(): Storage & { db: DatabaseSync } {
         throw error;
       }
     },
-    size: () => 0,
+    size: () => {
+      const [{ page_count: pages }, { page_size: bytes }] = [db.prepare('PRAGMA page_count').get(), db.prepare('PRAGMA page_size').get()] as any[];
+      return pages * bytes;
+    },
   };
 }
 
@@ -56,6 +59,13 @@ export class LocalRelay {
     const { token, ...rest } = structuredClone(body);
     const call = { ...rest, auth: hash(String(token)) };
     if (kind === 'join') {
+      if (call.op === 'open') {
+        if (call.space === undefined) return { is: 'update' };
+        const member = this.space(call.space).handle({ op: 'vouch', auth: hash(String(call.member)) }, now);
+        if (member.is !== 'ok') return member;
+        delete call.space;
+        delete call.member;
+      }
       for (const key of ['claimant', 'opener']) if (call[key]) call[key] = hash(String(call[key]));
       if (!this.joins.has(id)) this.joins.set(id, new Join(sqlite()));
       return this.joins.get(id)!.handle(call, now);

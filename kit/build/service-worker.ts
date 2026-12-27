@@ -74,7 +74,9 @@ async function activate() {
   const keys = await caches.keys();
   // Only this app's caches: other apps on this origin have their own.
   const mine = (key) => key.startsWith(PREFIX) || RETIRE.some((prefix) => key.startsWith(prefix));
-  await Promise.all(keys.filter((key) => key !== CACHE && mine(key)).map((key) => caches.delete(key)));
+  // The version before is kept until the next: another tab may still be running it, and need more of its files.
+  const before = keys.filter((key) => key.startsWith(PREFIX) && key !== CACHE).pop();
+  await Promise.all(keys.filter((key) => key !== CACHE && key !== before && mine(key)).map((key) => caches.delete(key)));
   await self.clients.claim();
 }
 
@@ -84,7 +86,15 @@ async function respond(request) {
   // Any address in the app opens its one page. Vary is ignored because module
   // scripts are requested with an Origin header but were cached without one.
   const cached = await cache.match(navigating ? './' : request, { ignoreVary: true });
-  return cached || fetch(request);
+  if (cached) return cached;
+  // Only files with a hash in their names, which cannot be the wrong version.
+  if (new URL(request.url).pathname.includes('/assets/')) {
+    for (const old of (await ownCaches()).filter((key) => key !== CACHE)) {
+      const hit = await (await caches.open(old)).match(request, { ignoreVary: true });
+      if (hit) return hit;
+    }
+  }
+  return fetch(request);
 }
 
 self.addEventListener('install', (event) => event.waitUntil(install()));
