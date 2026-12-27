@@ -157,6 +157,8 @@ def test_designs_are_exported_imported_and_deleted(app, tmp_path):
     assert app.evaluate("Object.keys(localStorage)") == []
     app.locator("#saved-data input[type=file]").set_input_files(path)
     confirm("Replace")
+    # Saved before the page goes, not only asked for.
+    expect(names(app)).to_have_text(["Hall"])
     app.reload()
     expect(names(app)).to_have_text(["Hall"])
 
